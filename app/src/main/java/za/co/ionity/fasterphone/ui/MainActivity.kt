@@ -1,0 +1,144 @@
+package za.co.ionity.fasterphone.ui
+
+import android.Manifest
+import android.app.Activity
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import za.co.ionity.fasterphone.ui.screens.CleanAndSleepScreen
+import za.co.ionity.fasterphone.ui.screens.DiagnosticsAndExtrasScreen
+import za.co.ionity.fasterphone.ui.screens.HomeBoostScreen
+import za.co.ionity.fasterphone.ui.screens.NetworkAndShieldScreen
+import za.co.ionity.fasterphone.ui.theme.IonityColors
+import za.co.ionity.fasterphone.ui.theme.IonityTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            IonityTheme {
+                FasterPhoneRoot()
+            }
+        }
+    }
+}
+
+private data class NavTab(val label: String, val icon: ImageVector)
+
+@Composable
+private fun FasterPhoneRoot(vm: FasterPhoneViewModel = viewModel()) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val pendingVpn by vm.pendingVpnPermissionEvent.collectAsState()
+
+    val vpnLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            vm.onVpnPermissionGranted()
+        }
+    }
+
+    val notifLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* handled gracefully */ }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(pendingVpn) {
+        if (pendingVpn) {
+            vm.consumeVpnPermissionEvent()
+            val intent = VpnService.prepare(context)
+            if (intent != null) {
+                vpnLauncher.launch(intent)
+            } else {
+                vm.onVpnPermissionGranted()
+            }
+        }
+    }
+
+    val tabs = remember {
+        listOf(
+            NavTab("Boost", Icons.Default.Bolt),
+            NavTab("Clean & Sleep", Icons.Default.CleaningServices),
+            NavTab("Shield & Net", Icons.Default.Security),
+            NavTab("Doctor & Lab", Icons.Default.Build)
+        )
+    }
+
+    Scaffold(
+        containerColor = IonityColors.Bg,
+        bottomBar = {
+            NavigationBar(
+                containerColor = IonityColors.Surface,
+                contentColor = IonityColors.Text
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = { Text(tab.label, fontSize = 10.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = IonityColors.Cyan,
+                            selectedTextColor = IonityColors.Cyan,
+                            unselectedIconColor = IonityColors.Faint,
+                            unselectedTextColor = IonityColors.Faint,
+                            indicatorColor = IonityColors.Blue.copy(alpha = 0.24f)
+                        )
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .background(IonityColors.Bg)
+                .padding(innerPadding)
+        ) {
+            when (selectedTab) {
+                0 -> HomeBoostScreen(
+                    vm = vm,
+                    onJumpToShield = { selectedTab = 2 },
+                    onJumpToDoctor = { selectedTab = 3 }
+                )
+                1 -> CleanAndSleepScreen(vm = vm)
+                2 -> NetworkAndShieldScreen(vm = vm)
+                3 -> DiagnosticsAndExtrasScreen(vm = vm)
+            }
+        }
+    }
+}

@@ -1,0 +1,2 @@
+-keep class za.co.ionity.fasterphone.** { *; }
+-dontwarn android.os.**

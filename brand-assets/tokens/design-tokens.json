@@ -1,0 +1,49 @@
+{
+  "product": "Faster Phone by Ionity",
+  "packageId": "za.co.ionity.fasterphone",
+  "organization": "Ionity Global (Pty) Ltd",
+  "cipcRegistration": "2026/276325/07",
+  "originBrandSource": "https://www.ionity.co.za",
+  "assetIndexReference": "https://index.ionity.co.za",
+  "governance": "Policy 986 AED / Licence AED 900",
+  "theme": {
+    "name": "Ionity Obsidian Glass",
+    "colors": {
+      "bg": "#07080D",
+      "bg2": "#0A0B12",
+      "surface": "#0E1018",
+      "surface2": "#12141F",
+      "blue": "#0079E3",
+      "blueDeep": "#0A51AB",
+      "cyan": "#00D2FF",
+      "ice": "#9FD8FF",
+      "orange": "#FF9500",
+      "amber": "#FFB23E",
+      "violet": "#7A5CFF",
+      "good": "#2BE5A0",
+      "warn": "#FF9500",
+      "bad": "#FF2828",
+      "text": "#EEF2FB",
+      "muted": "#9AA8C4",
+      "faint": "#5C6880",
+      "line": "rgba(255,255,255,0.08)",
+      "lineStrong": "rgba(120,170,255,0.28)"
+    },
+    "gradients": {
+      "primary": ["#0079E3", "#00D2FF"],
+      "warm": ["#FF9500", "#FFB23E"],
+      "biAccent": ["#0079E3", "#00D2FF", "#FF9500"]
+    },
+    "typography": {
+      "display": "Space Grotesk",
+      "stencil": "Chakra Petch",
+      "body": "Inter",
+      "mono": "JetBrains Mono"
+    },
+    "radii": {
+      "card": "18dp",
+      "small": "12dp",
+      "pill": "999dp"
+    }
+  }
+}

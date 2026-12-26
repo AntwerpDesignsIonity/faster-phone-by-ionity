@@ -1,0 +1,7 @@
+<resources>
+    <color name="ionity_bg">#07080D</color>
+    <color name="ionity_surface">#0E1018</color>
+    <color name="ionity_blue">#0079E3</color>
+    <color name="ionity_cyan">#00D2FF</color>
+    <color name="ionity_orange">#FF9500</color>
+</resources>

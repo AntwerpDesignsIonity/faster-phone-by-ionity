@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 200" width="840" height="200">
+  <defs>
+    <linearGradient id="wmGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0079E3"/>
+      <stop offset="55%" stop-color="#00D2FF"/>
+      <stop offset="100%" stop-color="#FF9500"/>
+    </linearGradient>
+  </defs>
+  <rect width="840" height="200" rx="28" fill="#07080D"/>
+  <rect x="2" y="2" width="836" height="196" rx="26" fill="none" stroke="#00D2FF" stroke-opacity="0.22" stroke-width="2"/>
+  <g transform="translate(36, 30) scale(0.273)">
+    <path d="M256 96 L388 144 V260 C388 338 332 394 256 422 C180 394 124 338 124 260 V144 Z"
+          fill="#0E1018" stroke="url(#wmGrad)" stroke-width="14" stroke-linejoin="round"/>
+    <polygon points="286,136 200,264 252,264 224,380 318,242 264,242" fill="#00D2FF"/>
+    <circle cx="290" cy="132" r="14" fill="#FF9500"/>
+  </g>
+  <text x="195" y="102" font-family="'Chakra Petch', 'Space Grotesk', sans-serif" font-size="48" font-weight="700" letter-spacing="4" fill="#EEF2FB">FASTER PHONE</text>
+  <text x="198" y="144" font-family="'JetBrains Mono', monospace" font-size="22" font-weight="600" letter-spacing="5" fill="url(#wmGrad)">BY IONITY GLOBAL · IONITY.CO.ZA</text>
+</svg>
