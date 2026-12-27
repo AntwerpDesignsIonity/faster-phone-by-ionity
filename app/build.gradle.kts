@@ -11,8 +11,8 @@ android {
         applicationId = "za.co.ionity.fasterphone"
         minSdk = 23
         targetSdk = 35
-        versionCode = 110
-        versionName = "1.1.0"
+        versionCode = 200
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

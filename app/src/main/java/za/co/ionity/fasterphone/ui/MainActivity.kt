@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.VpnLock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -43,8 +44,11 @@ import za.co.ionity.fasterphone.ui.screens.CleanAndSleepScreen
 import za.co.ionity.fasterphone.ui.screens.DiagnosticsAndExtrasScreen
 import za.co.ionity.fasterphone.ui.screens.HomeBoostScreen
 import za.co.ionity.fasterphone.ui.screens.NetworkAndShieldScreen
+import za.co.ionity.fasterphone.ui.screens.OnboardingGateScreen
+import za.co.ionity.fasterphone.ui.screens.VpnTunnelScreen
 import za.co.ionity.fasterphone.ui.theme.IonityBackdrop
 import za.co.ionity.fasterphone.ui.theme.IonityColors
+import za.co.ionity.fasterphone.ui.theme.IonitySegment
 import za.co.ionity.fasterphone.ui.theme.IonityTheme
 import za.co.ionity.fasterphone.widget.IonityBoostWidgetProvider
 
@@ -76,7 +80,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class NavTab(val label: String, val icon: ImageVector)
+private data class NavTab(val label: String, val icon: ImageVector, val segment: IonitySegment)
 
 @Composable
 private fun FasterPhoneRoot(
@@ -84,6 +88,15 @@ private fun FasterPhoneRoot(
     vm: FasterPhoneViewModel = viewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val termsAccepted by vm.repo.termsAccepted.collectAsState()
+    val authSession by vm.repo.authSession.collectAsState()
+
+    // First-load Terms Gate + Optional Firebase Auth / Skip Login Gate
+    if (!termsAccepted || (!authSession.isSignedIn && !authSession.isSkippedGuest)) {
+        OnboardingGateScreen(vm = vm)
+        return
+    }
+
     var selectedTab by remember { mutableIntStateOf(0) }
     val pendingVpn by vm.pendingVpnPermissionEvent.collectAsState()
 
@@ -126,14 +139,15 @@ private fun FasterPhoneRoot(
 
     val tabs = remember {
         listOf(
-            NavTab("Boost", Icons.Default.Bolt),
-            NavTab("Clean & Sleep", Icons.Default.CleaningServices),
-            NavTab("Shield & Net", Icons.Default.Security),
-            NavTab("Doctor & Lab", Icons.Default.Build)
+            NavTab("Boost", Icons.Default.Bolt, IonitySegment.BOOST),
+            NavTab("Clean", Icons.Default.CleaningServices, IonitySegment.CLEAN),
+            NavTab("Shield", Icons.Default.Security, IonitySegment.SHIELD),
+            NavTab("VPN", Icons.Default.VpnLock, IonitySegment.VPN),
+            NavTab("Lab", Icons.Default.Build, IonitySegment.DOCTOR)
         )
     }
 
-    IonityBackdrop {
+    IonityBackdrop(segment = tabs[selectedTab].segment) {
         Scaffold(
             containerColor = Color.Transparent,
             bottomBar = {
@@ -169,11 +183,12 @@ private fun FasterPhoneRoot(
                     0 -> HomeBoostScreen(
                         vm = vm,
                         onJumpToShield = { selectedTab = 2 },
-                        onJumpToDoctor = { selectedTab = 3 }
+                        onJumpToDoctor = { selectedTab = 4 }
                     )
                     1 -> CleanAndSleepScreen(vm = vm)
                     2 -> NetworkAndShieldScreen(vm = vm)
-                    3 -> DiagnosticsAndExtrasScreen(vm = vm)
+                    3 -> VpnTunnelScreen(vm = vm)
+                    4 -> DiagnosticsAndExtrasScreen(vm = vm)
                 }
             }
         }

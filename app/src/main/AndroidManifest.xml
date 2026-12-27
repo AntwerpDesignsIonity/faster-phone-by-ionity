@@ -129,5 +129,15 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Opt-In 30s Background RAM Boost & Permanent End-Task Service -->
+        <service
+            android:name=".service.IonityRamGuardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-authorized periodic RAM boost and background task monitor for draining non-official apps." />
+        </service>
     </application>
 </manifest>

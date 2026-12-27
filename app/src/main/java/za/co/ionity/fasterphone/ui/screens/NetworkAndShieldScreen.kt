@@ -21,11 +21,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.GpsOff
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,8 +74,11 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
     val ctx = LocalContext.current
     val shield by vm.shieldState.collectAsState()
     val net by vm.network.collectAsState()
+    val wifi by vm.wifiTuning.collectAsState()
+    val vault by vm.vaultStats.collectAsState()
     val topApps by vm.topNetworkApps.collectAsState()
     val selectedDns by vm.repo.selectedDns.collectAsState()
+    val dohEnabled by vm.repo.dohEnabled.collectAsState()
     val blockAll by vm.repo.blockAllTelemetry.collectAsState()
     val enabledCats by vm.repo.enabledTelemetryCategories.collectAsState()
     val customDomains by vm.repo.customBlockedDomains.collectAsState()
@@ -83,21 +90,21 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.Transparent),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             IonitySectionHeader(
-                kicker = "03 · DNS · TELEMETRY · GNSS · TRAFFIC",
-                title = "Network Shield & Live Stats",
-                badge = if (shield.isVpnActive) "VPN ON · ${shield.dnsCacheHits} HITS" else "STANDBY"
+                kicker = "03 · DOH DNS · WI-FI TUNER · GRAVITY VAULT",
+                title = "Network Monitor & Shield",
+                badge = if (shield.isVpnActive) "ACTIVE · ${shield.dnsCacheHits} HITS" else "STANDBY"
             )
         }
 
-        // 1. Real-Time Network Stats + Live Sparkline Graph
+        // 1. Real-Time Network Monitor + Live Sparkline + Active Sockets
         item {
-            IonityGlassCard(accentColor = IonityColors.Cyan.copy(alpha = 0.45f)) {
+            IonityGlassCard(accentColor = IonityColors.Cyan.copy(alpha = 0.5f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -107,10 +114,10 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                         Icon(Icons.Default.NetworkCheck, contentDescription = null, tint = IonityColors.Cyan)
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            Text("Live Network Telemetry", style = MaterialTheme.typography.titleMedium)
+                            Text("Live Network Monitor", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "${net.transportLabel} · Link ↓${net.linkDownKbps / 1000} Mbps / ↑${net.linkUpKbps / 1000} Mbps",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp)
+                                "${net.transportLabel} · ↓${net.linkDownKbps / 1000} / ↑${net.linkUpKbps / 1000} Mbps · ${net.activeSocketsCount} sockets",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp)
                             )
                         }
                     }
@@ -131,7 +138,7 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                             "${MasterBoostOrchestrator.formatBytes(net.rxBytesPerSec)}/s",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             color = IonityColors.Text
                         )
                     }
@@ -141,42 +148,44 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                             "${MasterBoostOrchestrator.formatBytes(net.txBytesPerSec)}/s",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             color = IonityColors.Text
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("DNS RTT", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = IonityColors.Good)
+                        Text("DNS / DOH RTT", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = IonityColors.Good)
                         Text(
-                            "1.1.1.1: ${if (net.dnsCloudflareMs > 0) "${net.dnsCloudflareMs}ms" else "—"} | 8.8.8.8: ${if (net.dnsGoogleMs > 0) "${net.dnsGoogleMs}ms" else "—"}",
+                            "CF:${fmtMs(net.dnsCloudflareMs)} · AG:${fmtMs(net.dnsAdGuardMs)}",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             color = IonityColors.Ice
+                        )
+                        Text(
+                            "8.8.8.8:${fmtMs(net.dnsGoogleMs)} · DoH:${fmtMs(net.dnsGoogleDohMs)}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = if (net.dnsGoogleMs < 0) IonityColors.Orange else IonityColors.Good
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Live RX/TX Sparkline Canvas
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(68.dp)
+                        .height(64.dp)
                 ) {
                     val rx = net.historyRxKb.ifEmpty { listOf(0f, 0f) }
                     val tx = net.historyTxKb.ifEmpty { listOf(0f, 0f) }
                     val maxVal = (rx.maxOrNull() ?: 1f).coerceAtLeast(tx.maxOrNull() ?: 1f).coerceAtLeast(10f)
-
-                    // Subtle grid baseline
                     drawLine(
                         color = IonityColors.LineStrong.copy(alpha = 0.25f),
                         start = Offset(0f, size.height * 0.5f),
                         end = Offset(size.width, size.height * 0.5f),
                         strokeWidth = 1f
                     )
-
-                    fun drawSeries(values: List<Float>, color: androidx.compose.ui.graphics.Color) {
+                    fun drawSeries(values: List<Float>, color: Color) {
                         if (values.size < 2) return
                         val path = Path()
                         val stepX = size.width / (values.size - 1).coerceAtLeast(1)
@@ -187,13 +196,11 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                         }
                         drawPath(path, color = color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
                     }
-
                     drawSeries(rx, IonityColors.Cyan)
                     drawSeries(tx, IonityColors.Orange)
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -215,7 +222,7 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                 if (topApps.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("TOP 7-DAY DATA APPS", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp))
-                    topApps.take(5).forEach { app ->
+                    topApps.take(4).forEach { app ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -235,20 +242,72 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
             }
         }
 
-        // 2. Google & Cloudflare DNS Optimizer + Flush DNS
+        // 2. Real Wi-Fi RF Analyzer & Low-Latency Fine-Tuner
         item {
-            IonityGlassCard(accentColor = IonityColors.Blue.copy(alpha = 0.55f)) {
+            IonityGlassCard(accentColor = if (wifi.isLowLatencyLockHeld) IonityColors.Good else IonityColors.Blue.copy(alpha = 0.6f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Wifi, contentDescription = null, tint = IonityColors.Cyan)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text("Wi-Fi RF & Low-Latency Fine-Tuner", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "${wifi.ssid} · ${wifi.bandLabel} Ch ${wifi.channel} · ${wifi.standardLabel}",
+                                fontSize = 10.sp,
+                                color = IonityColors.Muted
+                            )
+                        }
+                    }
+                    IconButton(onClick = { vm.refreshWifiDiagnostics() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Scan Wi-Fi", tint = IonityColors.Cyan)
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    "Signal: ${wifi.rssiDbm} dBm (${wifi.signalPercent}%) · Link: ${wifi.linkSpeedMbps} Mbps · GW ${wifi.gatewayIp} (${fmtMs(wifi.gatewayPingMs)})",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = IonityColors.Ice
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(wifi.advice, fontSize = 11.sp, color = IonityColors.Muted)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("802.11 Low-Latency Lock (No Wi-Fi Doze)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = IonityColors.Text)
+                        Text("Slashes ping spikes on Wi-Fi 4/5/6/7 (Android 10–16 official HAL)", fontSize = 10.sp, color = IonityColors.Muted)
+                    }
+                    Switch(
+                        checked = wifi.isLowLatencyLockHeld,
+                        onCheckedChange = { vm.toggleWifiLowLatency(it) },
+                        colors = SwitchDefaults.colors(checkedThumbColor = IonityColors.Bg, checkedTrackColor = IonityColors.Good)
+                    )
+                }
+            }
+        }
+
+        // 3. Autonomous DNS Optimizer (Cloudflare / AdGuard / Quad9 / Google DoH Auto-Fix)
+        item {
+            IonityGlassCard(accentColor = IonityColors.Blue.copy(alpha = 0.6f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Dns, contentDescription = null, tint = IonityColors.Blue)
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            Text("Google & Cloudflare DNS", style = MaterialTheme.typography.titleMedium)
-                            Text("Security + low-latency DNS routing & cache flush", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp))
+                            Text("Encrypted DoH & Autonomous DNS", style = MaterialTheme.typography.titleMedium)
+                            Text("Fixes blocked Google DNS 8.8.8.8 via HTTPS/443 DoH failover", fontSize = 10.sp, color = IonityColors.Orange)
                         }
                     }
                     Switch(
@@ -258,16 +317,29 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Encrypt Upstream via DoH/443 (Fixes 8.8.8.8 Carrier Blocks)", fontSize = 11.sp, color = IonityColors.Good, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = dohEnabled,
+                        onCheckedChange = { vm.toggleDohEnabled(it) },
+                        colors = SwitchDefaults.colors(checkedThumbColor = IonityColors.Bg, checkedTrackColor = IonityColors.Good)
+                    )
+                }
 
+                Spacer(modifier = Modifier.height(6.dp))
                 DnsPreset.entries.forEach { preset ->
                     val isSelected = selectedDns == preset
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = 3.dp)
                             .background(
-                                if (isSelected) IonityColors.Blue.copy(alpha = 0.22f) else IonityColors.Surface2,
+                                if (isSelected) IonityColors.Blue.copy(alpha = 0.24f) else IonityColors.Surface2,
                                 RoundedCornerShape(12.dp)
                             )
                             .clickable { vm.selectDnsPreset(preset) }
@@ -275,18 +347,16 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(preset.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = IonityColors.Text)
+                            Text(preset.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = IonityColors.Text)
                             Text(
-                                "${preset.primaryIp} / ${preset.secondaryIp} · DoT: ${preset.privateDnsHostname}",
+                                "${preset.primaryIp} · DoH: ${preset.dohUrl.removePrefix("https://")}",
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = IonityColors.Cyan
                             )
                             Text(preset.subtitle, fontSize = 10.sp, color = IonityColors.Muted)
                         }
-                        if (isSelected) {
-                            IonityPill(text = "ACTIVE", color = IonityColors.Good)
-                        }
+                        if (isSelected) IonityPill(text = "ACTIVE", color = IonityColors.Good)
                     }
                 }
 
@@ -296,46 +366,100 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                         onClick = { vm.flushDnsNow() },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = IonityColors.Blue),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
                         Text("Flush DNS Cache", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
-                        onClick = {
-                            runCatching { ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
-                        },
+                        onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } },
                         border = BorderStroke(1.dp, IonityColors.Cyan),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
-                        Text("Private DNS Settings", fontSize = 11.sp, color = IonityColors.Cyan)
+                        Text("Private DNS", fontSize = 11.sp, color = IonityColors.Cyan)
                     }
                 }
             }
         }
 
-        // 3. Total Network Blackout & GNSS / Location Shield
+        // 4. Pi-hole Gravity Encrypted `cachdumptelemetry` Vault (AES-256-GCM)
         item {
-            IonityGlassCard(accentColor = if (blackout || gnssShield) IonityColors.Bad else IonityColors.Orange.copy(alpha = 0.5f)) {
+            IonityGlassCard(accentColor = IonityColors.Violet.copy(alpha = 0.65f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.EnhancedEncryption, contentDescription = null, tint = IonityColors.Violet)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text("Encrypted Gravity Vault (cachdumptelemetry)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "${vault.cipherSpec} · ${vault.fileCount} files · ${MasterBoostOrchestrator.formatBytes(vault.encryptedBytes)} · ${vault.totalEventsLogged} events",
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = IonityColors.Good
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    "All Pi-hole/AdGuard blackholed telemetry, ad & spyware beacons are quarantined & AES-256-GCM encrypted in `cachdumptelemetry/`.",
+                    fontSize = 11.sp,
+                    color = IonityColors.Muted
+                )
+
+                if (vault.latestDecryptedPreview.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("DECRYPTED QUARANTINE FEED (LOCAL ONLY):", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = IonityColors.Cyan)
+                    vault.latestDecryptedPreview.take(5).forEach { line ->
+                        Text(line, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = IonityColors.Ice)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { vm.testAndLogGravityBlackhole() },
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, IonityColors.Cyan),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text("Test Blackhole", fontSize = 11.sp, color = IonityColors.Cyan)
+                    }
+                    OutlinedButton(
+                        onClick = { vm.shredTelemetryVault() },
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, IonityColors.Bad),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Icon(Icons.Default.DeleteForever, contentDescription = null, tint = IonityColors.Bad, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Shred Vault", fontSize = 11.sp, color = IonityColors.Bad)
+                    }
+                }
+            }
+        }
+
+        // 5. Total Network Blackout & GNSS Shield
+        item {
+            IonityGlassCard(accentColor = if (blackout || gnssShield) IonityColors.Bad else IonityColors.Orange.copy(alpha = 0.55f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.WifiOff, contentDescription = null, tint = IonityColors.Orange)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Total Network & GNSS Radio Shield", style = MaterialTheme.typography.titleMedium)
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    "Block all Wi-Fi/Cellular outbound traffic via local VPN blackhole and block GNSS satellite assist (SUPL/XTRA) + quick radio kill switches.",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp)
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Total Network Blackout (0.0.0.0/0 Drop)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = IonityColors.Text)
-                        Text("Drops every network packet across Wi-Fi & Cellular", fontSize = 10.sp, color = IonityColors.Muted)
+                        Text("Total Network Blackout (0.0.0.0/0 Drop)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = IonityColors.Text)
+                        Text("Drops every outbound Wi-Fi & Cellular packet", fontSize = 10.sp, color = IonityColors.Muted)
                     }
                     Switch(
                         checked = blackout,
@@ -343,18 +467,15 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                         colors = SwitchDefaults.colors(checkedThumbColor = IonityColors.Text, checkedTrackColor = IonityColors.Bad)
                     )
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("GNSS / A-GPS & Location Shield", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = IonityColors.Text)
+                        Text("GNSS / A-GPS & Location Shield", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = IonityColors.Text)
                         Text(
-                            "GPS Hardware: ${if (net.isGnssProviderEnabled) "ON" else "OFF"} · SUPL/XTRA assist ${if (gnssShield) "BLOCKED" else "Allowed"}",
+                            "GPS Hardware: ${if (net.isGnssProviderEnabled) "ON" else "OFF"} · SUPL/XTRA ${if (gnssShield) "BLOCKED" else "Allowed"}",
                             fontSize = 10.sp,
                             color = if (gnssShield) IonityColors.Orange else IonityColors.Muted
                         )
@@ -365,32 +486,31 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                         colors = SwitchDefaults.colors(checkedThumbColor = IonityColors.Bg, checkedTrackColor = IonityColors.Orange)
                     )
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } },
                         modifier = Modifier.weight(1f),
                         border = BorderStroke(1.dp, IonityColors.Orange),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
-                        Icon(Icons.Default.GpsOff, contentDescription = null, tint = IonityColors.Orange, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.GpsOff, contentDescription = null, tint = IonityColors.Orange, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Toggle GNSS/GPS", fontSize = 11.sp, color = IonityColors.Orange)
+                        Text("Toggle GNSS", fontSize = 11.sp, color = IonityColors.Orange)
                     }
                     OutlinedButton(
                         onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) } },
                         modifier = Modifier.weight(1f),
                         border = BorderStroke(1.dp, IonityColors.Bad.copy(alpha = 0.7f)),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
-                        Text("Airplane Radio Kill", fontSize = 11.sp, color = IonityColors.Bad)
+                        Text("Airplane Kill", fontSize = 11.sp, color = IonityColors.Bad)
                     }
                 }
             }
         }
 
-        // 4. Telemetry & Tracker Blocker (Block All OR Chosen Categories + Custom Domains)
+        // 6. Autonomous AdGuard / Gravity Telemetry Blocker Categories
         item {
             IonityGlassCard(accentColor = IonityColors.Violet.copy(alpha = 0.55f)) {
                 Row(
@@ -398,39 +518,34 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Security, contentDescription = null, tint = IonityColors.Violet)
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            Text("Telemetry & Tracker Blocker", style = MaterialTheme.typography.titleMedium)
+                            Text("Autonomous Gravity & Ad Blocker", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Blocked: ${shield.blockedQueriesCount} · Allowed: ${shield.allowedQueriesCount} · Cache: ${shield.dnsCacheEntries} (${shield.dnsCacheHits} hits) · App FW: ${shield.blockedAppsCount}",
+                                "Blocked: ${shield.blockedQueriesCount} · Cache: ${shield.dnsCacheEntries} (${shield.dnsCacheHits} hits) · AppFW: ${shield.blockedAppsCount}",
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = IonityColors.Good
                             )
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("ALL", fontSize = 10.sp, color = IonityColors.Cyan)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Switch(
-                            checked = blockAll,
-                            onCheckedChange = { vm.setBlockAllTelemetry(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = IonityColors.Bg, checkedTrackColor = IonityColors.Violet)
-                        )
-                    }
+                    Switch(
+                        checked = blockAll,
+                        onCheckedChange = { vm.setBlockAllTelemetry(it) },
+                        colors = SwitchDefaults.colors(checkedThumbColor = IonityColors.Bg, checkedTrackColor = IonityColors.Violet)
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
+                Spacer(modifier = Modifier.height(6.dp))
                 TelemetryCategory.entries.forEach { cat ->
                     val checked = blockAll || cat in enabledCats
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { vm.toggleTelemetryCategory(cat) }
-                            .padding(vertical = 3.dp),
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
@@ -439,23 +554,22 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                             colors = CheckboxDefaults.colors(checkedColor = IonityColors.Cyan, checkmarkColor = IonityColors.Bg)
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(cat.label, fontSize = 13.sp, color = IonityColors.Text, fontWeight = FontWeight.Medium)
+                            Text(cat.label, fontSize = 12.sp, color = IonityColors.Text, fontWeight = FontWeight.Medium)
                             Text(cat.description, fontSize = 10.sp, color = IonityColors.Muted)
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
-
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = newDomainText,
                         onValueChange = { newDomainText = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        label = { Text("Add custom telemetry domain", fontSize = 11.sp) }
+                        label = { Text("Add custom Gravity domain", fontSize = 11.sp) }
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     IconButton(
                         onClick = {
                             if (newDomainText.isNotBlank()) {
@@ -469,8 +583,6 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                 }
 
                 if (customDomains.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("CUSTOM BLOCKLIST (tap to remove):", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp))
                     customDomains.forEach { dom ->
                         Text(
                             text = "✕ $dom",
@@ -478,21 +590,8 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                             fontFamily = FontFamily.Monospace,
                             color = IonityColors.Orange,
                             modifier = Modifier
-                                .padding(vertical = 2.dp)
+                                .padding(top = 3.dp)
                                 .clickable { vm.removeCustomBlockedDomain(dom) }
-                        )
-                    }
-                }
-
-                if (shield.recentBlockedDomains.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("LIVE BLOCKED TELEMETRY FEED:", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = IonityColors.Good)
-                    shield.recentBlockedDomains.take(6).forEach { dom ->
-                        Text(
-                            text = "BLOCKED → $dom",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = IonityColors.Muted
                         )
                     }
                 }
@@ -500,3 +599,5 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
         }
     }
 }
+
+private fun fmtMs(ms: Long): String = if (ms > 0) "${ms}ms" else "blocked"

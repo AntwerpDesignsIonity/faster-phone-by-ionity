@@ -114,14 +114,14 @@ fun HomeBoostScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Brand Top Bar matching www.ionity.co.za glass nav
+        // Brand Top Bar matching www.ionity.co.za glass nav with official wordmark
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color(0x9907080D))
-                    .border(1.dp, IonityColors.LineStrong.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                    .border(1.dp, IonityColors.LineStrong.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -129,20 +129,20 @@ fun HomeBoostScreen(
                     painter = painterResource(id = R.drawable.ionity_faster_logo),
                     contentDescription = "Faster Phone by Ionity",
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, IonityColors.Cyan.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .border(1.dp, IonityColors.Cyan.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "FASTER PHONE",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 17.sp, letterSpacing = 2.4.sp),
-                        color = IonityColors.Text
+                    Image(
+                        painter = painterResource(id = R.drawable.ionity_wordmark_official),
+                        contentDescription = "Ionity Global",
+                        modifier = Modifier.height(20.dp)
                     )
                     Text(
-                        text = "IONITY GLOBAL · WWW.IONITY.CO.ZA",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.4.sp),
+                        text = "FASTER PHONE v2.0 · IONITY.CO.ZA",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.2.sp),
                         color = IonityColors.Cyan
                     )
                 }
@@ -421,27 +421,27 @@ fun HomeBoostScreen(
                 MetricTile(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Default.Thermostat,
-                    label = "THERMAL & BATTERY",
+                    label = "THERMAL & POWER",
                     value = "${"%.1f".format(battery.temperatureC)}°C · ${battery.levelPercent}%",
-                    sub = battery.thermalStatusLabel,
+                    sub = "${"%.1f".format(battery.powerWatts)}W · ${if (battery.cpuFreqMhz > 0) "${battery.cpuFreqMhz}MHz" else battery.thermalStatusLabel}",
                     accent = if (battery.temperatureC >= 39f) IonityColors.Orange else IonityColors.Good
                 )
                 MetricTile(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Default.Speed,
-                    label = "LIVE NET & DNS",
+                    label = "LIVE NET & DOH",
                     value = "↓${MasterBoostOrchestrator.formatBytes(network.rxBytesPerSec)}/s",
-                    sub = "${shield.activeDns.primaryIp} · ${shield.dnsCacheHits} cache hits",
+                    sub = "${shield.activeDns.primaryIp} · ${network.activeSocketsCount} sockets",
                     accent = IonityColors.Cyan
                 )
             }
         }
 
-        // Quick Action Row: Brand-New Flush + Diagnose & Repair + Fast Switches
+        // Quick Action Row: Brand-New Flush + Diagnose & Repair + Fast Switches + Panic Lockdown
         item {
             IonityGlassCard(accentColor = IonityColors.LineStrong) {
                 Text(
-                    text = "03 · RAPID COMMANDS & WIDGETS",
+                    text = "03 · RAPID COMMANDS & PANIC LOCKDOWN",
                     style = MaterialTheme.typography.labelSmall,
                     color = IonityColors.Cyan
                 )
@@ -521,31 +521,40 @@ fun HomeBoostScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                OutlinedButton(
-                    onClick = {
-                        vm.toggleShieldVpn()
-                        onJumpToShield()
-                    },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, IonityColors.Cyan.copy(alpha = 0.55f)),
-                    shape = RoundedCornerShape(999.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Build, contentDescription = null, tint = IonityColors.Cyan, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (shield.isVpnActive) {
-                            "Shield Active · ${shield.blockedQueriesCount} Trackers Blocked · ${shield.dnsCacheHits} Fast Hits"
-                        } else {
-                            "Arm DNS (1.1.1.1 / 8.8.8.8) + Telemetry & GNSS Shield"
+                    OutlinedButton(
+                        onClick = {
+                            vm.toggleShieldVpn()
+                            onJumpToShield()
                         },
-                        fontSize = 11.sp,
-                        color = IonityColors.Cyan
-                    )
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, IonityColors.Cyan.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Icon(Icons.Default.Build, contentDescription = null, tint = IonityColors.Cyan, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (shield.isVpnActive) "Shield (${shield.blockedQueriesCount})" else "Arm Gravity Shield",
+                            fontSize = 11.sp,
+                            color = IonityColors.Cyan
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { vm.engageEmergencyPanicLockdown() },
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, IonityColors.Bad.copy(alpha = 0.75f)),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text("Panic Lockdown", fontSize = 11.sp, color = IonityColors.Bad, fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Tip: Pin the 'Faster Phone · 1-Tap Boost' Home Screen Widget or add 'Ionity Boost' & 'Ionity Shield' Quick Settings tiles.",
+                    text = "Tip: Pin the 'Faster Phone · 1-Tap Boost' Home Widget or 'Ionity Boost' / 'Ionity Shield' Quick Settings tiles.",
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp),
                     color = IonityColors.Faint
                 )

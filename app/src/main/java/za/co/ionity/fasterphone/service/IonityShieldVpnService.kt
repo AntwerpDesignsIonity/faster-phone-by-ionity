@@ -26,6 +26,7 @@ import za.co.ionity.fasterphone.data.PreferencesRepository
 import za.co.ionity.fasterphone.data.ShieldLiveState
 import za.co.ionity.fasterphone.engine.DnsAndTelemetryEngine
 import za.co.ionity.fasterphone.engine.DnsResponseCache
+import za.co.ionity.fasterphone.engine.EncryptedTelemetryVault
 import za.co.ionity.fasterphone.ui.MainActivity
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -237,9 +238,14 @@ class IonityShieldVpnService : VpnService() {
 
             val dnsResponse: ByteArray? = if (dropAllNonDns && repo.networkBlockedPackages.value.isNotEmpty()) {
                 blockedCounter.incrementAndGet()
+                if (domain.isNotEmpty()) {
+                    EncryptedTelemetryVault.recordBlackholedEvent(this@IonityShieldVpnService, domain, "PER_APP_FIREWALL")
+                }
                 DnsAndTelemetryEngine.buildNxDomainResponse(dnsQuery)
             } else if (domain.isNotEmpty() && DnsAndTelemetryEngine.isDomainBlocked(domain, blocklist)) {
                 blockedCounter.incrementAndGet()
+                val matchedCat = DnsAndTelemetryEngine.matchCategoryForDomain(domain)
+                EncryptedTelemetryVault.recordBlackholedEvent(this@IonityShieldVpnService, domain, matchedCat)
                 synchronized(recentBlocked) {
                     if (recentBlocked.size >= 16) recentBlocked.removeFirst()
                     recentBlocked.addLast(domain)
@@ -252,7 +258,7 @@ class IonityShieldVpnService : VpnService() {
                 val cached = if (domain.isNotEmpty()) {
                     DnsResponseCache.lookup(cacheKey, dnsQuery[0], dnsQuery[1])
                 } else null
-                cached ?: forwardDnsUpstream(dnsQuery, dnsPreset)?.also { fresh ->
+                cached ?: forwardDnsUpstream(dnsQuery, dnsPreset, repo.dohEnabled.value)?.also { fresh ->
                     if (domain.isNotEmpty()) DnsResponseCache.put(cacheKey, fresh)
                 }
             }
@@ -270,13 +276,22 @@ class IonityShieldVpnService : VpnService() {
         }
     }
 
-    private fun forwardDnsUpstream(query: ByteArray, preset: DnsPreset): ByteArray? {
-        val servers = listOf(preset.primaryIp, preset.secondaryIp)
+    private fun forwardDnsUpstream(query: ByteArray, preset: DnsPreset, dohEnabled: Boolean): ByteArray? {
+        // 1. Prefer encrypted DoH (port 443) when enabled — bypasses carrier UDP/53 blocks (fixes Google DNS 8.8.8.8!)
+        if (dohEnabled) {
+            DnsAndTelemetryEngine.forwardDnsOverHttps(query, preset.dohUrl)?.let { return it }
+            // Automatic failover to Cloudflare DoH if Google DoH or primary DoH times out
+            if (preset.dohUrl != DnsPreset.CLOUDFLARE_SPEED.dohUrl) {
+                DnsAndTelemetryEngine.forwardDnsOverHttps(query, DnsPreset.CLOUDFLARE_SPEED.dohUrl)?.let { return it }
+            }
+        }
+        // 2. UDP/53 fallback over protected socket
+        val servers = listOf(preset.primaryIp, preset.secondaryIp, "1.1.1.1")
         for (serverIp in servers) {
             val result = runCatching {
                 DatagramSocket().use { socket ->
                     protect(socket)
-                    socket.soTimeout = 1800
+                    socket.soTimeout = 1600
                     val addr = InetAddress.getByName(serverIp)
                     socket.send(DatagramPacket(query, query.size, addr, 53))
                     val respBuf = ByteArray(1500)
@@ -357,6 +372,9 @@ class IonityShieldVpnService : VpnService() {
         _liveState.value = ShieldLiveState(
             isVpnActive = isActive,
             activeDns = repo.selectedDns.value,
+            dohEnabled = repo.dohEnabled.value,
+            activeProtocol = repo.vpnProtocol.value,
+            connectedRelayLabel = repo.selectedRelayLabel.value,
             blockAllTelemetry = repo.blockAllTelemetry.value,
             isNetworkBlackout = repo.networkBlackoutEnabled.value,
             isGnssShieldEnabled = repo.gnssShieldEnabled.value,

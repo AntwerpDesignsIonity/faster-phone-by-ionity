@@ -1,5 +1,6 @@
 {
   "product": "Faster Phone by Ionity",
+  "version": "2.0.0",
   "slug": "faster-phone-by-ionity",
   "packageId": "za.co.ionity.fasterphone",
   "organization": "Ionity Global (Pty) Ltd",
@@ -7,8 +8,13 @@
   "governance": "Policy 986 AED",
   "brandSource": "https://www.ionity.co.za",
   "indexReference": "https://index.ionity.co.za",
-  "assetCount": 21,
+  "assetCount": 27,
   "assets": [
+    {
+      "path": "README.md",
+      "bytes": 500,
+      "sha256": "3a992212cbf93459dda1d58ab259d88419ab34f9614ee6bf9e6504fa55e26236"
+    },
     {
       "path": "banners/hero-banner-16x9.png",
       "bytes": 1297224,
@@ -93,6 +99,31 @@
       "path": "icons/faster-phone-icon-squircle-512x512.png",
       "bytes": 306491,
       "sha256": "88b43b05b58e09a4e4ababe57614ac6b014163d1af9f6620d5118f090b9daaf7"
+    },
+    {
+      "path": "official/ai-mark-white.png",
+      "bytes": 13001,
+      "sha256": "b966f570e5296e3b53e9f9516eda1375eef1734079451ffc6498150cccd08987"
+    },
+    {
+      "path": "official/ionity-node-mark-transparent.svg",
+      "bytes": 1186,
+      "sha256": "5f38f0e9956a9112eb5fbb9145a123a969415beb6cca1f747f2cb42827866722"
+    },
+    {
+      "path": "official/ionity-wordmark-transparent-light.svg",
+      "bytes": 10788,
+      "sha256": "add84cd5c4722b412bccba9ced4bd42d79609b800f487d48fa40e1375c611452"
+    },
+    {
+      "path": "official/ionity-wordmark-vector.svg",
+      "bytes": 18210,
+      "sha256": "4c703383ac1bd5f0008814a1a27b8a18f21d41477b9228c5c8b27aaabd03e9dd"
+    },
+    {
+      "path": "official/wordmark.png",
+      "bytes": 130805,
+      "sha256": "06aab1a2da57dd0196733b1eac0251686e23afab5d7df963ed5d558ea5f127cc"
     },
     {
       "path": "svg/faster-phone-mark.svg",

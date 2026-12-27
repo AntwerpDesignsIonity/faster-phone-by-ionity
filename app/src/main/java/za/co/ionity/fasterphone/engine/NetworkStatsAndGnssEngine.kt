@@ -28,6 +28,8 @@ class NetworkStatsAndGnssEngine(private val context: Context) {
 
     private var cachedCloudflareMs: Long = -1L
     private var cachedGoogleMs: Long = -1L
+    private var cachedGoogleDohMs: Long = -1L
+    private var cachedAdGuardMs: Long = -1L
 
     private fun safeTotalRx(): Long = TrafficStats.getTotalRxBytes().let { if (it < 0) 0L else it }
     private fun safeTotalTx(): Long = TrafficStats.getTotalTxBytes().let { if (it < 0) 0L else it }
@@ -59,6 +61,7 @@ class NetworkStatsAndGnssEngine(private val context: Context) {
 
         val (transport, downKbps, upKbps) = readActiveTransport()
         val (locOn, gnssOn) = readGnssStatus()
+        val sockets = countActiveSockets()
 
         return NetworkStatsSnapshot(
             rxBytesPerSec = rxPerSec,
@@ -74,6 +77,9 @@ class NetworkStatsAndGnssEngine(private val context: Context) {
             linkUpKbps = upKbps,
             dnsCloudflareMs = cachedCloudflareMs,
             dnsGoogleMs = cachedGoogleMs,
+            dnsGoogleDohMs = cachedGoogleDohMs,
+            dnsAdGuardMs = cachedAdGuardMs,
+            activeSocketsCount = sockets,
             isLocationEnabled = locOn,
             isGnssProviderEnabled = gnssOn,
             historyRxKb = rxHistory.toList(),
@@ -84,9 +90,26 @@ class NetworkStatsAndGnssEngine(private val context: Context) {
     suspend fun refreshDnsLatencies(): Pair<Long, Long> {
         val cf = DnsAndTelemetryEngine.measureDnsLatencyMs("1.1.1.1")
         val gg = DnsAndTelemetryEngine.measureDnsLatencyMs("8.8.8.8")
+        val ggDoh = DnsAndTelemetryEngine.measureDohLatencyMs("https://dns.google/dns-query")
+        val ag = DnsAndTelemetryEngine.measureDnsLatencyMs("94.140.14.14")
         cachedCloudflareMs = cf
         cachedGoogleMs = gg
+        cachedGoogleDohMs = ggDoh
+        cachedAdGuardMs = ag
         return cf to gg
+    }
+
+    private fun countActiveSockets(): Int {
+        var count = 0
+        listOf("/proc/net/tcp", "/proc/net/tcp6", "/proc/net/udp").forEach { path ->
+            runCatching {
+                val f = java.io.File(path)
+                if (f.canRead()) {
+                    count += (f.readLines().size - 1).coerceAtLeast(0)
+                }
+            }
+        }
+        return count
     }
 
     private fun readActiveTransport(): Triple<String, Int, Int> {

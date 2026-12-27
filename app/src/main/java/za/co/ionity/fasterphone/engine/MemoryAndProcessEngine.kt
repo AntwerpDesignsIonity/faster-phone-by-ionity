@@ -83,6 +83,7 @@ object MemoryAndProcessEngine {
         val sleepApps = repo.sleepPackages.value
         val protectedCaches = repo.protectedCachePackages.value
         val netBlocked = repo.networkBlockedPackages.value
+        val permEndTask = repo.permanentEndTaskPackages.value
 
         val installed = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -98,7 +99,6 @@ object MemoryAndProcessEngine {
             .mapNotNull { info ->
                 val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 val isBloat = knownBloatPrefixes.any { info.packageName.startsWith(it, ignoreCase = true) }
-                // Show all user apps plus flagged vendor bloatware
                 if (isSystem && !isBloat) return@mapNotNull null
 
                 val label = runCatching { pm.getApplicationLabel(info).toString() }
@@ -129,7 +129,8 @@ object MemoryAndProcessEngine {
                     isCacheProtected = info.packageName in protectedCaches,
                     hasBootAutoStart = info.packageName in bootPackages,
                     isPotentialBloat = isBloat,
-                    isNetworkBlocked = info.packageName in netBlocked
+                    isNetworkBlocked = info.packageName in netBlocked,
+                    isPermanentEndTask = !isSystem && info.packageName in permEndTask
                 )
             }
             .sortedWith(

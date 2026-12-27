@@ -6,48 +6,72 @@ enum class DnsPreset(
     val subtitle: String,
     val primaryIp: String,
     val secondaryIp: String,
-    val privateDnsHostname: String
+    val privateDnsHostname: String,
+    val dohUrl: String
 ) {
     CLOUDFLARE_SPEED(
         id = "cloudflare_speed",
-        title = "Cloudflare 1.1.1.1 (Speed)",
-        subtitle = "Fastest global anycast resolver for low-latency browsing & gaming",
+        title = "Cloudflare 1.1.1.1 (Speed + DoH)",
+        subtitle = "Fastest global anycast resolver + encrypted HTTPS/443 failover",
         primaryIp = "1.1.1.1",
         secondaryIp = "1.0.0.1",
-        privateDnsHostname = "1dot1dot1dot1.cloudflare-dns.com"
+        privateDnsHostname = "1dot1dot1dot1.cloudflare-dns.com",
+        dohUrl = "https://cloudflare-dns.com/dns-query"
     ),
     CLOUDFLARE_SECURITY(
         id = "cloudflare_security",
         title = "Cloudflare 1.1.1.2 (Malware Shield)",
-        subtitle = "Blocks malware & phishing domains at the DNS layer + high speed",
+        subtitle = "Blocks malware & phishing domains + encrypted DoH transport",
         primaryIp = "1.1.1.2",
         secondaryIp = "1.0.0.2",
-        privateDnsHostname = "security.cloudflare-dns.com"
+        privateDnsHostname = "security.cloudflare-dns.com",
+        dohUrl = "https://security.cloudflare-dns.com/dns-query"
+    ),
+    ADGUARD_DNS(
+        id = "adguard_dns",
+        title = "AdGuard Autonomous DNS (94.140.14.14)",
+        subtitle = "Zero-ad & tracker upstream paired with Ionity local Pi-hole Gravity",
+        primaryIp = "94.140.14.14",
+        secondaryIp = "94.140.15.15",
+        privateDnsHostname = "dns.adguard-dns.com",
+        dohUrl = "https://dns.adguard-dns.com/dns-query"
+    ),
+    QUAD9_SECURITY(
+        id = "quad9_security",
+        title = "Quad9 Threat-Block (9.9.9.9)",
+        subtitle = "Swiss non-profit malware & spyware threat intelligence DNS",
+        primaryIp = "9.9.9.9",
+        secondaryIp = "149.112.112.112",
+        privateDnsHostname = "dns.quad9.net",
+        dohUrl = "https://dns.quad9.net/dns-query"
     ),
     GOOGLE_DNS(
         id = "google_dns",
-        title = "Google Public DNS 8.8.8.8",
-        subtitle = "Ultra-reliable DNSSEC-validated security & speed worldwide",
+        title = "Google DNS 8.8.8.8 (Auto-DoH Fix)",
+        subtitle = "Auto-upgrades blocked UDP/53 to encrypted dns.google DoH/443 + 1.1.1.1 failover",
         primaryIp = "8.8.8.8",
-        secondaryIp = "8.8.4.4",
-        privateDnsHostname = "dns.google"
+        secondaryIp = "1.1.1.1",
+        privateDnsHostname = "dns.google",
+        dohUrl = "https://dns.google/dns-query"
     ),
     IONITY_DUAL_STACK(
         id = "ionity_dual",
-        title = "Ionity Dual-Stack (Cloudflare + Google)",
-        subtitle = "Primary 1.1.1.1 speed with 8.8.8.8 high-availability failover",
+        title = "Ionity Dual-Stack (Cloudflare + AdGuard)",
+        subtitle = "Primary 1.1.1.1 ultra-low latency with 94.140.14.14 + DoH failover",
         primaryIp = "1.1.1.1",
-        secondaryIp = "8.8.8.8",
-        privateDnsHostname = "1dot1dot1dot1.cloudflare-dns.com"
+        secondaryIp = "94.140.14.14",
+        privateDnsHostname = "1dot1dot1dot1.cloudflare-dns.com",
+        dohUrl = "https://cloudflare-dns.com/dns-query"
     )
 }
 
 enum class TelemetryCategory(val id: String, val label: String, val description: String) {
     GOOGLE_ANDROID("google_android", "Google & Android Telemetry", "Firebase Analytics, Crashlytics, Play diagnostics & metrics"),
     OEM_VENDOR("oem_vendor", "OEM Bloat Telemetry", "Samsung, Xiaomi/MIUI, Huawei, OPPO, Vivo & OnePlus beacons"),
-    AD_ANALYTICS("ad_analytics", "Ads & Tracking SDKs", "DoubleClick, AppLovin, Adjust, AppsFlyer, Unity Ads, Taboola"),
+    AD_ANALYTICS("ad_analytics", "Ads & Tracking SDKs (AdGuard/Gravity)", "DoubleClick, AppLovin, Adjust, AppsFlyer, Unity Ads, Taboola"),
     SOCIAL_TRACKERS("social_trackers", "Social Trackers", "Meta Graph pixels, TikTok telemetry, Snap & ByteDance beacons"),
     CRASH_METRICS("crash_metrics", "Crash & Diagnostics", "Sentry, Bugsnag, Mixpanel, Amplitude, Flurry, Segment"),
+    MALWARE_SPYWARE("malware_spyware", "Spyware & Malware C2 Domains", "Known stalkerware beacons, adware drop-sites & phishing sinks"),
     GNSS_ASSIST("gnss_assist", "GNSS / A-GPS & SUPL", "SUPL, XTRA satellite assist, Qualcomm IZat & location beacons")
 }
 
@@ -66,10 +90,24 @@ enum class AnimationPreset(val label: String, val scale: Float, val description:
 }
 
 enum class ExecutionTier(val label: String, val description: String) {
-    STANDARD("Standard Zero-Root", "Android VpnService, TrafficStats, Storage Scanner & Diagnostics"),
-    ACCESSIBILITY("Accessibility Auto-Engine", "Adds automated unrooted Clear Cache & Force Stop on Android 6–16"),
-    PRIVILEGED("Privileged Shell (Root/ADB)", "Unlocks direct sm fstrim, pm trim-caches, standby buckets & GNSS kill")
+    STANDARD("Standard Zero-Root", "Ionity Local Tunnel, DoH Gravity, Storage Cleaner & Diagnostics"),
+    ACCESSIBILITY("Ionity Auto-Engine", "Automated unrooted Clear Cache & Permanent Force-Stop on Android 6–16"),
+    PRIVILEGED("Ionity Bridge (Root/ADB)", "Direct sm fstrim, pm trim-caches, standby buckets, Wi-Fi & GNSS control")
 }
+
+enum class VpnTunnelProtocol(val label: String, val badge: String) {
+    IONITY_STEALTH("Ionity Stealth Tunnel (Free Relays)", "TLS/UDP"),
+    WIREGUARD("WireGuard Quantum-Fast Tunnel", "WG-25519")
+}
+
+data class AuthSessionState(
+    val isSignedIn: Boolean = false,
+    val isSkippedGuest: Boolean = false,
+    val providerLabel: String = "Offline Guest",
+    val email: String = "",
+    val displayName: String = "Local Device User",
+    val uid: String = ""
+)
 
 data class MemorySnapshot(
     val totalBytes: Long = 0L,
@@ -99,7 +137,10 @@ data class BatteryThermalSnapshot(
     val voltageMv: Int = 4000,
     val healthLabel: String = "Good",
     val thermalStatusLabel: String = "Nominal",
-    val currentMicroAmps: Int = 0
+    val currentMicroAmps: Int = 0,
+    val powerWatts: Float = 0f,
+    val estimatedHoursRemaining: Float = 0f,
+    val cpuFreqMhz: Int = 0
 )
 
 data class NetworkStatsSnapshot(
@@ -116,10 +157,88 @@ data class NetworkStatsSnapshot(
     val linkUpKbps: Int = 0,
     val dnsCloudflareMs: Long = -1L,
     val dnsGoogleMs: Long = -1L,
+    val dnsGoogleDohMs: Long = -1L,
+    val dnsAdGuardMs: Long = -1L,
+    val activeSocketsCount: Int = 0,
     val isLocationEnabled: Boolean = false,
     val isGnssProviderEnabled: Boolean = false,
     val historyRxKb: List<Float> = emptyList(),
     val historyTxKb: List<Float> = emptyList()
+)
+
+data class WifiTuningSnapshot(
+    val ssid: String = "Not Connected",
+    val rssiDbm: Int = -100,
+    val signalPercent: Int = 0,
+    val frequencyMhz: Int = 0,
+    val channel: Int = 0,
+    val bandLabel: String = "—",
+    val linkSpeedMbps: Int = 0,
+    val standardLabel: String = "Wi-Fi",
+    val gatewayIp: String = "—",
+    val gatewayPingMs: Long = -1L,
+    val isLowLatencyLockHeld: Boolean = false,
+    val advice: String = "Connect to Wi-Fi to run RF & latency diagnostics."
+)
+
+data class VpnServerNode(
+    val id: String,
+    val hostName: String,
+    val ip: String,
+    val countryName: String,
+    val countryCode: String,
+    val pingMs: Int,
+    val speedMbps: Double,
+    val sessions: Int,
+    val configBase64: String = ""
+)
+
+data class WireGuardProfile(
+    val name: String = "Ionity WG-01",
+    val privateKey: String = "",
+    val publicKey: String = "",
+    val addressCidr: String = "10.66.66.2/32",
+    val dns: String = "1.1.1.1, 94.140.14.14",
+    val peerPublicKey: String = "",
+    val endpoint: String = "wg-za.ionity.example:51820",
+    val allowedIps: String = "0.0.0.0/0, ::/0",
+    val persistentKeepalive: Int = 25
+)
+
+data class EncryptedDumpStats(
+    val folderPath: String = "",
+    val fileCount: Int = 0,
+    val encryptedBytes: Long = 0L,
+    val totalEventsLogged: Long = 0L,
+    val cipherSpec: String = "AES-256-GCM",
+    val latestDecryptedPreview: List<String> = emptyList()
+)
+
+data class MalwareFinding(
+    val packageName: String,
+    val appName: String,
+    val riskScore: Int,
+    val severity: String, // "CLEAN", "LOW", "MEDIUM", "HIGH"
+    val reasons: List<String>,
+    val isSideloaded: Boolean,
+    val hasHiddenLauncher: Boolean
+)
+
+data class RamGuardLiveState(
+    val isRunning: Boolean = false,
+    val intervalSeconds: Int = 30,
+    val cyclesCompleted: Long = 0L,
+    val totalTasksEnded: Long = 0L,
+    val totalRamReclaimedBytes: Long = 0L,
+    val lastRunSummary: String = "Standby — enable for 30s automatic background RAM boost"
+)
+
+data class LicenseEntry(
+    val name: String,
+    val spdx: String,
+    val owner: String,
+    val purpose: String,
+    val referenceUrl: String
 )
 
 data class AppUsageUsageItem(
@@ -141,7 +260,8 @@ data class ManagedAppInfo(
     val isCacheProtected: Boolean,
     val hasBootAutoStart: Boolean,
     val isPotentialBloat: Boolean,
-    val isNetworkBlocked: Boolean
+    val isNetworkBlocked: Boolean,
+    val isPermanentEndTask: Boolean = false
 )
 
 data class DuplicateGroup(
@@ -170,7 +290,7 @@ data class LargeFileItem(
 data class DiagnosticIssue(
     val id: String,
     val title: String,
-    val severity: String, // "GOOD", "WARN", "CRITICAL"
+    val severity: String,
     val detail: String,
     val repairActionLabel: String,
     val isFixed: Boolean = false
@@ -186,7 +306,7 @@ data class CompatFeatureRow(
 data class BoostStepLog(
     val stepIndex: Int,
     val title: String,
-    val status: String, // "PENDING", "RUNNING", "DONE", "PARTIAL"
+    val status: String,
     val detail: String
 )
 
@@ -204,6 +324,9 @@ data class BenchmarkResult(
 data class ShieldLiveState(
     val isVpnActive: Boolean = false,
     val activeDns: DnsPreset = DnsPreset.CLOUDFLARE_SPEED,
+    val dohEnabled: Boolean = true,
+    val activeProtocol: VpnTunnelProtocol = VpnTunnelProtocol.IONITY_STEALTH,
+    val connectedRelayLabel: String = "Local Ionity Gravity Shield",
     val blockAllTelemetry: Boolean = true,
     val isNetworkBlackout: Boolean = false,
     val isGnssShieldEnabled: Boolean = false,

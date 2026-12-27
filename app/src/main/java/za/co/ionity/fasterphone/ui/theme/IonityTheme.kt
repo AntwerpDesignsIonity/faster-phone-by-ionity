@@ -130,15 +130,54 @@ fun IonityTheme(content: @Composable () -> Unit) {
     )
 }
 
+enum class IonitySegment(
+    val primaryGlow: Color,
+    val secondaryGlow: Color,
+    val gridTint: Color,
+    val orbitTint: Color
+) {
+    BOOST(
+        primaryGlow = Color(0x300079E3),
+        secondaryGlow = Color(0x2600D2FF),
+        gridTint = Color(0x0E78AAFF),
+        orbitTint = Color(0x1800D2FF)
+    ),
+    CLEAN(
+        primaryGlow = Color(0x2A0079E3),
+        secondaryGlow = Color(0x222BE5A0),
+        gridTint = Color(0x0C2BE5A0),
+        orbitTint = Color(0x162BE5A0)
+    ),
+    SHIELD(
+        primaryGlow = Color(0x2C7A5CFF),
+        secondaryGlow = Color(0x2400D2FF),
+        gridTint = Color(0x0E7A5CFF),
+        orbitTint = Color(0x1800D2FF)
+    ),
+    VPN(
+        primaryGlow = Color(0x300A51AB),
+        secondaryGlow = Color(0x24FF9500),
+        gridTint = Color(0x0E00D2FF),
+        orbitTint = Color(0x1AFF9500)
+    ),
+    DOCTOR(
+        primaryGlow = Color(0x2A00D2FF),
+        secondaryGlow = Color(0x20FF9500),
+        gridTint = Color(0x0D78AAFF),
+        orbitTint = Color(0x169FD8FF)
+    )
+}
+
 /**
- * Signature www.ionity.co.za ambient backdrop:
- * - #07080D obsidian void
- * - Multi-radial blue (#3366FF), cyan (#00D2FF) & violet (#7A5CFF) glows
- * - Subtle 44dp blueprint coordinate grid (matching .bg-grid)
+ * Signature www.ionity.co.za uniform segment backdrop:
+ * - #07080D obsidian void with subtle CRT-glass inner frame lip
+ * - Segment-tuned radial blue/cyan/violet/emerald/amber glows
+ * - Crisp 44dp blueprint coordinate grid (matching .bg-grid)
  * - Concentric orbital rings (matching .orbit-field)
  */
 @Composable
 fun IonityBackdrop(
+    segment: IonitySegment = IonitySegment.BOOST,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -148,59 +187,55 @@ fun IonityBackdrop(
             .background(IonityColors.Bg)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Top-left electric blue glow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2E3366FF), Color.Transparent),
+                    colors = listOf(segment.primaryGlow, Color.Transparent),
                     center = Offset(size.width * 0.14f, size.height * 0.12f),
                     radius = size.maxDimension * 0.48f
                 ),
                 center = Offset(size.width * 0.14f, size.height * 0.12f),
                 radius = size.maxDimension * 0.48f
             )
-            // Upper-right cyan glow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2200D2FF), Color.Transparent),
+                    colors = listOf(segment.secondaryGlow, Color.Transparent),
                     center = Offset(size.width * 0.88f, size.height * 0.24f),
                     radius = size.maxDimension * 0.42f
                 ),
                 center = Offset(size.width * 0.88f, size.height * 0.24f),
                 radius = size.maxDimension * 0.42f
             )
-            // Lower violet/amber subtle accent glow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x1A7A5CFF), Color.Transparent),
-                    center = Offset(size.width * 0.50f, size.height * 0.88f),
-                    radius = size.maxDimension * 0.45f
+                    colors = listOf(segment.primaryGlow.copy(alpha = 0.16f), Color.Transparent),
+                    center = Offset(size.width * 0.50f, size.height * 0.90f),
+                    radius = size.maxDimension * 0.46f
                 ),
-                center = Offset(size.width * 0.50f, size.height * 0.88f),
-                radius = size.maxDimension * 0.45f
+                center = Offset(size.width * 0.50f, size.height * 0.90f),
+                radius = size.maxDimension * 0.46f
             )
 
-            // Blueprint grid lines (www.ionity.co.za .bg-grid)
+            // Uniform 44dp blueprint coordinate grid (.bg-grid)
             val step = 44.dp.toPx()
-            val gridColor = Color(0x0D78AAFF)
             var x = 0f
             while (x < size.width) {
-                drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                drawLine(segment.gridTint, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
                 x += step
             }
             var y = 0f
             while (y < size.height) {
-                drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                drawLine(segment.gridTint, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
                 y += step
             }
 
-            // Concentric orbital field arcs
-            val orbitCenter = Offset(size.width * 0.5f, size.height * 0.22f)
-            listOf(0.32f, 0.52f, 0.74f).forEachIndexed { i, factor ->
+            // Concentric orbital field arcs (.orbit-field)
+            val orbitCenter = Offset(size.width * 0.5f, size.height * 0.20f)
+            listOf(0.30f, 0.50f, 0.72f).forEachIndexed { i, factor ->
                 drawCircle(
-                    color = Color(0x1200D2FF),
+                    color = segment.orbitTint,
                     radius = size.width * factor,
                     center = orbitCenter,
-                    style = Stroke(width = if (i == 0) 1.2f else 0.8f)
+                    style = Stroke(width = if (i == 0) 1.3f else 0.8f)
                 )
             }
         }

@@ -28,7 +28,11 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
@@ -79,6 +83,10 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
     val isScanning by vm.isScanningStorage.collectAsState()
     val protectedCaches by vm.repo.protectedCachePackages.collectAsState()
     val accessibilityOn by vm.accessibilityConnected.collectAsState()
+    val ramGuardLive by vm.ramGuardState.collectAsState()
+    val ramGuardEnabled by vm.repo.ramGuardEnabled.collectAsState()
+    val ramGuardInterval by vm.repo.ramGuardIntervalSeconds.collectAsState()
+    val permEndTaskCount by vm.repo.permanentEndTaskPackages.collectAsState()
 
     var appFilter by remember { mutableStateOf("ALL") }
 
@@ -88,7 +96,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
             "SLEEP" -> apps.filter { it.sleepState == AppSleepState.SLEEP }
             "PROTECTED" -> apps.filter { it.sleepState == AppSleepState.PROTECTED || it.isCacheProtected }
             "BLOAT" -> apps.filter { it.isPotentialBloat || it.hasBootAutoStart }
-            "BLOCKED" -> apps.filter { it.isNetworkBlocked }
+            "ENDTASK" -> apps.filter { it.isPermanentEndTask }
             else -> apps
         }
     }
@@ -102,10 +110,55 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
     ) {
         item {
             IonitySectionHeader(
-                kicker = "02 · MEMORY · SLEEP · STORAGE",
+                kicker = "02 · MEMORY · 30s GUARD · STORAGE",
                 title = "RAM, Deep Sleep & Cleaner",
-                badge = "${protectedCaches.size} Caches Protected"
+                badge = "${protectedCaches.size} Protected · ${permEndTaskCount.size} EndTask"
             )
+        }
+
+        // 30-Second Background RAM Boost & Permanent End-Task Guard Card
+        item {
+            IonityGlassCard(accentColor = if (ramGuardLive.isRunning) IonityColors.Good else IonityColors.Orange.copy(alpha = 0.55f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Timer, contentDescription = null, tint = if (ramGuardLive.isRunning) IonityColors.Good else IonityColors.Orange)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text("Background RAM Guard (${ramGuardInterval}s)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Auto-boosts RAM & ends ${permEndTaskCount.size} marked draining non-official apps",
+                                fontSize = 10.sp,
+                                color = IonityColors.Muted
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = ramGuardEnabled || ramGuardLive.isRunning,
+                        onCheckedChange = { vm.updateRamGuard(it, ramGuardInterval) },
+                        colors = SwitchDefaults.colors(checkedThumbColor = IonityColors.Bg, checkedTrackColor = IonityColors.Good)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(30 to "30s", 60 to "1m", 300 to "5m", 900 to "15m").forEach { (sec, lbl) ->
+                        FilterChip(
+                            selected = ramGuardInterval == sec,
+                            onClick = { vm.updateRamGuard(ramGuardEnabled || ramGuardLive.isRunning, sec) },
+                            label = { Text(lbl, fontSize = 10.sp) }
+                        )
+                    }
+                }
+                Text(
+                    text = ramGuardLive.lastRunSummary,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = IonityColors.Cyan
+                )
+            }
         }
 
         // RAM & Process Stopper + Dormant Deep Sleep Card
@@ -377,12 +430,12 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
             }
         }
 
-        // App Sleep / Deep Sleep / Cache Protector / Per-App Firewall / Bloatware Manager
+        // App Sleep / Deep Sleep / Cache Protector / Permanent End-Task / Firewall
         item {
             IonitySectionHeader(
-                kicker = "CACHE PROTECTOR · DEEP SLEEP · FIREWALL",
-                title = "Apps & Auto-Start (${filteredApps.size})",
-                badge = "Lock=Cache · WiFi=Net"
+                kicker = "CACHE PROTECTOR · PERMANENT END-TASK · FIREWALL",
+                title = "Apps & Drainers (${filteredApps.size})",
+                badge = "⊘=EndTask · Lock=Cache"
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -390,11 +443,11 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
             ) {
                 listOf(
                     "ALL" to "All",
+                    "ENDTASK" to "EndTask",
                     "DEEP" to "Deep",
                     "SLEEP" to "Sleep",
                     "PROTECTED" to "Safe",
-                    "BLOAT" to "Bloat",
-                    "BLOCKED" to "NoNet"
+                    "BLOAT" to "Bloat"
                 ).forEach { (key, label) ->
                     FilterChip(
                         selected = appFilter == key,
@@ -412,7 +465,8 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
         items(filteredApps.take(50), key = { it.packageName }) { app ->
             IonityGlassCard(
                 accentColor = when {
-                    app.isNetworkBlocked -> IonityColors.Bad.copy(alpha = 0.55f)
+                    app.isPermanentEndTask -> IonityColors.Bad.copy(alpha = 0.65f)
+                    app.isNetworkBlocked -> IonityColors.Orange.copy(alpha = 0.55f)
                     app.isCacheProtected || app.sleepState == AppSleepState.PROTECTED -> IonityColors.Good.copy(alpha = 0.45f)
                     app.isPotentialBloat -> IonityColors.Orange.copy(alpha = 0.45f)
                     else -> IonityColors.Line
@@ -431,6 +485,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                         )
                         Text(
                             text = "${app.packageName} · Idle ${app.dormantDays}d" +
+                                (if (app.isPermanentEndTask) " · PERM END-TASK" else "") +
                                 (if (app.hasBootAutoStart) " · BOOT" else "") +
                                 (if (app.isPotentialBloat) " · BLOAT" else "") +
                                 (if (app.isNetworkBlocked) " · NET BLOCKED" else ""),
@@ -439,12 +494,22 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    // Permanent End-Task Toggle (Non-Official Third-Party Apps Only)
+                    if (!app.isSystemApp) {
+                        IconButton(onClick = { vm.togglePermanentEndTask(app.packageName) }) {
+                            Icon(
+                                imageVector = Icons.Default.Block,
+                                contentDescription = "Permanent End-Task",
+                                tint = if (app.isPermanentEndTask) IonityColors.Bad else IonityColors.Faint
+                            )
+                        }
+                    }
                     // Per-App Network Firewall Toggle
                     IconButton(onClick = { vm.toggleAppNetworkBlock(app.packageName) }) {
                         Icon(
                             imageVector = if (app.isNetworkBlocked) Icons.Default.WifiOff else Icons.Default.Wifi,
                             contentDescription = "Block App Network",
-                            tint = if (app.isNetworkBlocked) IonityColors.Bad else IonityColors.Faint
+                            tint = if (app.isNetworkBlocked) IonityColors.Orange else IonityColors.Faint
                         )
                     }
                     // Cache Protector Toggle

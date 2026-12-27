@@ -53,6 +53,14 @@ object PowerAndDiagnosticsEngine {
 
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         val currentUa = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+        val currentMa = kotlin.math.abs(currentUa) / 1000f
+        val watts = (currentMa * (voltage / 1000f)) / 1000f
+        val estHours = if (!charging && currentMa > 40f) {
+            ((pct / 100f) * 4500f / currentMa).coerceIn(0.5f, 96f)
+        } else {
+            (pct * 0.18f).coerceIn(0.5f, 48f)
+        }
+        val cpuMhz = readCurrentCpuFreqMhz()
 
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val thermalLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pm != null) {
@@ -81,8 +89,18 @@ object PowerAndDiagnosticsEngine {
             voltageMv = voltage,
             healthLabel = healthLabel,
             thermalStatusLabel = thermalLabel,
-            currentMicroAmps = currentUa
+            currentMicroAmps = currentUa,
+            powerWatts = watts,
+            estimatedHoursRemaining = estHours,
+            cpuFreqMhz = cpuMhz
         )
+    }
+
+    private fun readCurrentCpuFreqMhz(): Int {
+        return runCatching {
+            val f = File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
+            if (f.canRead()) (f.readText().trim().toIntOrNull() ?: 0) / 1000 else 0
+        }.getOrDefault(0)
     }
 
     /**
