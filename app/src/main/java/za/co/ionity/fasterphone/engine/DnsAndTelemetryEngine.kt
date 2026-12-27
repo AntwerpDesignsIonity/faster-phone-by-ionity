@@ -208,18 +208,18 @@ object DnsAndTelemetryEngine {
     }
 
     /**
-     * Flushes local JVM/resolver DNS state and runs privileged netd flush if root is present.
+     * Flushes on-device Ionity DNS cache, JVM resolver state, and OS netd cache if privileged.
      */
     suspend fun flushDnsCache(preset: DnsPreset): String = withContext(Dispatchers.IO) {
+        val clearedEntries = DnsResponseCache.flushAll()
         runCatching {
-            // Clear Java InetAddress positive cache via reflection where permitted & trigger fresh lookup
             InetAddress.getByName(preset.primaryIp)
         }
         if (AndroidCompatAuditor.isRootAvailable()) {
             AndroidCompatAuditor.runPrivilegedShell("ndc resolver flushdefaultif")
-            "Flushed OS netd DNS cache & applied ${preset.title} (${preset.primaryIp})."
+            "Flushed $clearedEntries cached DNS entries + OS netd resolver → ${preset.title} (${preset.primaryIp})."
         } else {
-            "DNS cache flushed via Ionity resolver reset → routed to ${preset.primaryIp} / ${preset.secondaryIp}."
+            "Flushed $clearedEntries cached DNS entries & reset tunnel → ${preset.primaryIp} / ${preset.secondaryIp}."
         }
     }
 }

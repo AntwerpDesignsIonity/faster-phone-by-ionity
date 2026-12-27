@@ -17,6 +17,7 @@ import za.co.ionity.fasterphone.data.AnimationPreset
 import za.co.ionity.fasterphone.data.AppSleepState
 import za.co.ionity.fasterphone.data.AppUsageUsageItem
 import za.co.ionity.fasterphone.data.BatteryThermalSnapshot
+import za.co.ionity.fasterphone.data.BoostDeltaSummary
 import za.co.ionity.fasterphone.data.BoostStepLog
 import za.co.ionity.fasterphone.data.CompatFeatureRow
 import za.co.ionity.fasterphone.data.DiagnosticIssue
@@ -41,6 +42,8 @@ import za.co.ionity.fasterphone.engine.StorageAndCleanerEngine
 import za.co.ionity.fasterphone.service.AutoBoostWorker
 import za.co.ionity.fasterphone.service.IonityAutomationAccessibilityService
 import za.co.ionity.fasterphone.service.IonityShieldVpnService
+import za.co.ionity.fasterphone.widget.IonityBoostWidgetProvider
+import java.io.File
 
 class FasterPhoneViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -99,6 +102,9 @@ class FasterPhoneViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _boostSteps = MutableStateFlow<List<BoostStepLog>>(emptyList())
     val boostSteps: StateFlow<List<BoostStepLog>> = _boostSteps.asStateFlow()
+
+    private val _lastBoostDelta = MutableStateFlow<BoostDeltaSummary?>(null)
+    val lastBoostDelta: StateFlow<BoostDeltaSummary?> = _lastBoostDelta.asStateFlow()
 
     private val _isScanningStorage = MutableStateFlow(false)
     val isScanningStorage: StateFlow<Boolean> = _isScanningStorage.asStateFlow()
@@ -172,14 +178,16 @@ class FasterPhoneViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             _isBoosting.value = true
             _boostProgress.value = 0.05f
+            val scoreBefore = _speedScore.value
             val apps = if (_managedApps.value.isEmpty()) {
                 MemoryAndProcessEngine.scanManagedApps(ctx, repo).also { _managedApps.value = it }
             } else _managedApps.value
 
-            val summary = MasterBoostOrchestrator.runFullAutomatedBoost(
+            val runResult = MasterBoostOrchestrator.runFullAutomatedBoost(
                 context = ctx,
                 repo = repo,
                 apps = apps,
+                scoreBefore = scoreBefore,
                 onProgress = { steps, progress ->
                     _boostSteps.value = steps
                     _boostProgress.value = progress
@@ -190,12 +198,26 @@ class FasterPhoneViewModel(application: Application) : AndroidViewModel(applicat
                     } else {
                         _pendingVpnPermissionEvent.value = true
                     }
+                },
+                computeScoreAfter = {
+                    val freshMem = MemoryAndProcessEngine.readMemorySnapshot(ctx)
+                    val freshStorage = StorageAndCleanerEngine.readStorageSnapshot()
+                    val freshBat = PowerAndDiagnosticsEngine.readBatteryThermalSnapshot(ctx)
+                    PowerAndDiagnosticsEngine.computeSpeedScore(
+                        memory = freshMem,
+                        storage = freshStorage,
+                        battery = freshBat,
+                        shield = shieldState.value,
+                        smartPowerOn = repo.smartPowerSaverEnabled.value
+                    )
                 }
             )
-            _statusBanner.value = summary
+            _lastBoostDelta.value = runResult.delta
+            _statusBanner.value = runResult.summaryText
             _isBoosting.value = false
             networkEngine.refreshDnsLatencies()
             refreshAppsAndDiagnostics()
+            runCatching { IonityBoostWidgetProvider.updateAllWidgets(ctx) }
         }
     }
 
@@ -206,6 +228,7 @@ class FasterPhoneViewModel(application: Application) : AndroidViewModel(applicat
     fun onVpnPermissionGranted() {
         IonityShieldVpnService.startOrReload(ctx, flush = true)
         _statusBanner.value = "Ionity DNS & Telemetry Shield ACTIVE (${repo.selectedDns.value.primaryIp})."
+        runCatching { IonityBoostWidgetProvider.updateAllWidgets(ctx) }
     }
 
     fun toggleShieldVpn() {
@@ -218,6 +241,55 @@ class FasterPhoneViewModel(application: Application) : AndroidViewModel(applicat
                 _statusBanner.value = "Ionity Local VPN Shield activated (${repo.selectedDns.value.primaryIp})."
             } else {
                 _pendingVpnPermissionEvent.value = true
+            }
+        }
+        runCatching { IonityBoostWidgetProvider.updateAllWidgets(ctx) }
+    }
+
+    fun toggleAppNetworkBlock(packageName: String) {
+        repo.toggleNetworkBlockedApp(packageName)
+        if (shieldState.value.isVpnActive) {
+            IonityShieldVpnService.startOrReload(ctx, flush = false)
+        }
+        val count = repo.networkBlockedPackages.value.size
+        _statusBanner.value = "Per-App Firewall updated ($count app${if (count == 1) "" else "s"} blocked)."
+        refreshAppsAndDiagnostics()
+    }
+
+    fun deleteSingleDuplicateGroup(group: DuplicateGroup) {
+        viewModelScope.launch {
+            val (count, freed) = StorageAndCleanerEngine.removeDuplicateCopies(listOf(group))
+            _duplicates.value = _duplicates.value.filterNot { it.sha256 == group.sha256 }
+            _statusBanner.value = "Removed $count duplicate copy (${MasterBoostOrchestrator.formatBytes(freed)}) — original kept."
+            recomputeDiagnostics()
+        }
+    }
+
+    fun deleteSingleResidual(item: ResidualFileItem) {
+        viewModelScope.launch {
+            val (count, freed) = StorageAndCleanerEngine.deleteResidualItems(
+                items = listOf(item),
+                protectedCachePackages = repo.protectedCachePackages.value
+            )
+            _residuals.value = _residuals.value.filterNot { it.path == item.path }
+            _statusBanner.value = if (count > 0) {
+                "Deleted residual ${item.name} (${MasterBoostOrchestrator.formatBytes(freed)})."
+            } else {
+                "Skipped ${item.name} (protected or inaccessible)."
+            }
+            recomputeDiagnostics()
+        }
+    }
+
+    fun deleteSingleLargeFile(item: LargeFileItem) {
+        viewModelScope.launch {
+            val f = File(item.path)
+            if (f.exists() && f.delete()) {
+                _largeFiles.value = _largeFiles.value.filterNot { it.path == item.path }
+                _statusBanner.value = "Deleted ${item.name} — freed ${MasterBoostOrchestrator.formatBytes(item.sizeBytes)}."
+                recomputeDiagnostics()
+            } else {
+                _statusBanner.value = "Could not delete ${item.name} — grant All-Files Access first."
             }
         }
     }

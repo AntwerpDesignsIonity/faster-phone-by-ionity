@@ -77,14 +77,14 @@ fun DiagnosticsAndExtrasScreen(vm: FasterPhoneViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(IonityColors.Bg),
+            .background(androidx.compose.ui.graphics.Color.Transparent),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. System Diagnostics & Auto-Repair + Brand-New Flush
         item {
             IonitySectionHeader(
-                kicker = "DIAGNOSE · REPAIR · FLUSH BRAND NEW",
+                kicker = "04 · DIAGNOSE · REPAIR · FLUSH BRAND NEW",
                 title = "System Doctor & Auto-Repair",
                 badge = "${diagnostics.count { it.isFixed }}/${diagnostics.size} OK"
             )
@@ -421,7 +421,7 @@ fun DiagnosticsAndExtrasScreen(vm: FasterPhoneViewModel) {
         item {
             IonityGlassCard(accentColor = IonityColors.Line) {
                 Text(
-                    "FASTER PHONE BY IONITY · v1.0.0",
+                    "FASTER PHONE BY IONITY · v1.1.0",
                     style = MaterialTheme.typography.labelSmall,
                     color = IonityColors.Cyan
                 )

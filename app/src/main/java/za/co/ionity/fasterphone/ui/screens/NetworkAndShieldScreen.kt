@@ -83,15 +83,15 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(IonityColors.Bg),
+            .background(androidx.compose.ui.graphics.Color.Transparent),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             IonitySectionHeader(
-                kicker = "DNS · TELEMETRY · GNSS · TRAFFIC",
+                kicker = "03 · DNS · TELEMETRY · GNSS · TRAFFIC",
                 title = "Network Shield & Live Stats",
-                badge = if (shield.isVpnActive) "VPN ACTIVE" else "STANDBY"
+                badge = if (shield.isVpnActive) "VPN ON · ${shield.dnsCacheHits} HITS" else "STANDBY"
             )
         }
 
@@ -404,8 +404,8 @@ fun NetworkAndShieldScreen(vm: FasterPhoneViewModel) {
                         Column {
                             Text("Telemetry & Tracker Blocker", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Blocked: ${shield.blockedQueriesCount} · Allowed: ${shield.allowedQueriesCount}",
-                                fontSize = 11.sp,
+                                "Blocked: ${shield.blockedQueriesCount} · Allowed: ${shield.allowedQueriesCount} · Cache: ${shield.dnsCacheEntries} (${shield.dnsCacheHits} hits) · App FW: ${shield.blockedAppsCount}",
+                                fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = IonityColors.Good
                             )

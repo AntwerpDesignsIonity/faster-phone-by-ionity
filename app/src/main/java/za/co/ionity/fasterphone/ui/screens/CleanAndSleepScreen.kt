@@ -23,12 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -48,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +88,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
             "SLEEP" -> apps.filter { it.sleepState == AppSleepState.SLEEP }
             "PROTECTED" -> apps.filter { it.sleepState == AppSleepState.PROTECTED || it.isCacheProtected }
             "BLOAT" -> apps.filter { it.isPotentialBloat || it.hasBootAutoStart }
+            "BLOCKED" -> apps.filter { it.isNetworkBlocked }
             else -> apps
         }
     }
@@ -91,13 +96,13 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(IonityColors.Bg),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             IonitySectionHeader(
-                kicker = "MEMORY · SLEEP · STORAGE",
+                kicker = "02 · MEMORY · SLEEP · STORAGE",
                 title = "RAM, Deep Sleep & Cleaner",
                 badge = "${protectedCaches.size} Caches Protected"
             )
@@ -105,7 +110,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
 
         // RAM & Process Stopper + Dormant Deep Sleep Card
         item {
-            IonityGlassCard(accentColor = IonityColors.Cyan.copy(alpha = 0.45f)) {
+            IonityGlassCard(accentColor = IonityColors.Cyan.copy(alpha = 0.55f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -140,7 +145,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                         onClick = { vm.stopUnneededProcessesAndSleep() },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = IonityColors.Blue),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
                         Icon(Icons.Default.Bedtime, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -151,7 +156,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                             runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                         },
                         border = BorderStroke(1.dp, if (accessibilityOn) IonityColors.Good else IonityColors.Cyan),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
                         Text(
                             if (accessibilityOn) "Auto-Engine ON" else "Enable Auto-Stop",
@@ -165,7 +170,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
 
         // Storage TRIM, Duplicates (SHA-256), Residual Leftovers & Large Files Card
         item {
-            IonityGlassCard(accentColor = IonityColors.Blue.copy(alpha = 0.5f)) {
+            IonityGlassCard(accentColor = IonityColors.Blue.copy(alpha = 0.6f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -197,7 +202,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                         },
                         modifier = Modifier.fillMaxWidth(),
                         border = BorderStroke(1.dp, IonityColors.Orange),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
                         Text(
                             "Grant All-Files Access for Deep Duplicate & Leftover Scan",
@@ -214,7 +219,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                         enabled = !isScanning,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = IonityColors.Blue),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
                         Icon(Icons.Default.FolderCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -223,7 +228,7 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                     OutlinedButton(
                         onClick = { vm.runStorageTrimNow() },
                         border = BorderStroke(1.dp, IonityColors.Cyan),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
                         Icon(Icons.Default.CleaningServices, contentDescription = null, tint = IonityColors.Cyan, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -231,96 +236,172 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                     }
                 }
 
-                if (duplicates.isNotEmpty() || residuals.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (duplicates.isNotEmpty()) {
-                            Button(
-                                onClick = { vm.deleteAllDuplicates() },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = IonityColors.Orange),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = IonityColors.Bg, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                if (duplicates.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "SHA-256 DUPLICATES (${duplicates.size} sets · ${MasterBoostOrchestrator.formatBytes(duplicates.sumOf { it.reclaimableBytes })})",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = IonityColors.Orange
+                        )
+                        Button(
+                            onClick = { vm.deleteAllDuplicates() },
+                            colors = ButtonDefaults.buttonColors(containerColor = IonityColors.Orange),
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = IonityColors.Bg, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Clean All", fontSize = 10.sp, color = IonityColors.Bg, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    duplicates.take(5).forEach { grp ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .background(IonityColors.Surface2, RoundedCornerShape(10.dp))
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Remove ${duplicates.size} Dup Sets (${MasterBoostOrchestrator.formatBytes(duplicates.sumOf { it.reclaimableBytes })})",
+                                    "${grp.paths.size} identical copies · Save ${MasterBoostOrchestrator.formatBytes(grp.reclaimableBytes)}",
                                     fontSize = 11.sp,
-                                    color = IonityColors.Bg,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IonityColors.Text
+                                )
+                                Text(
+                                    "Keep: ${grp.paths.first().substringAfterLast('/')}",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = IonityColors.Good,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            IconButton(onClick = { vm.deleteSingleDuplicateGroup(grp) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Clean duplicate set", tint = IonityColors.Orange, modifier = Modifier.size(18.dp))
+                            }
                         }
-                        if (residuals.isNotEmpty()) {
-                            Button(
-                                onClick = { vm.deleteAllResiduals() },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = IonityColors.Cyan),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
+                    }
+                }
+
+                if (residuals.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "RESIDUALS & LEFTOVER APPS (${residuals.size} items)",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = IonityColors.Cyan
+                        )
+                        Button(
+                            onClick = { vm.deleteAllResiduals() },
+                            colors = ButtonDefaults.buttonColors(containerColor = IonityColors.Cyan),
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text("Purge All", fontSize = 10.sp, color = IonityColors.Bg, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    residuals.take(5).forEach { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .background(IonityColors.Surface2, RoundedCornerShape(10.dp))
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(item.name, fontSize = 11.sp, color = IonityColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "Clean ${residuals.size} Leftovers",
-                                    fontSize = 11.sp,
-                                    color = IonityColors.Bg,
-                                    fontWeight = FontWeight.Bold
+                                    "${item.category} · ${MasterBoostOrchestrator.formatBytes(item.sizeBytes)}",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = IonityColors.Muted
                                 )
+                            }
+                            IconButton(onClick = { vm.deleteSingleResidual(item) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete residual", tint = IonityColors.Cyan, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
                 }
 
                 if (largeFiles.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         "LARGE FILE HUNTER (>25 MB): ${largeFiles.size} found",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = IonityColors.Amber
                     )
-                    largeFiles.take(4).forEach { lf ->
+                    largeFiles.take(5).forEach { lf ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(top = 4.dp)
+                                .background(IonityColors.Surface2, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                lf.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
-                                color = IonityColors.Text
-                            )
-                            Text(
-                                MasterBoostOrchestrator.formatBytes(lf.sizeBytes),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = IonityColors.Amber
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    lf.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                                    color = IonityColors.Text
+                                )
+                                Text(
+                                    "${lf.extension} · ${MasterBoostOrchestrator.formatBytes(lf.sizeBytes)}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    color = IonityColors.Amber
+                                )
+                            }
+                            IconButton(onClick = { vm.deleteSingleLargeFile(lf) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete large file", tint = IonityColors.Bad, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }
             }
         }
 
-        // App Sleep / Deep Sleep / Cache Protector / Bloatware Manager
+        // App Sleep / Deep Sleep / Cache Protector / Per-App Firewall / Bloatware Manager
         item {
             IonitySectionHeader(
-                kicker = "CACHE PROTECTOR · DEEP SLEEP · BLOATWARE",
-                title = "Apps & Auto-Start Control (${filteredApps.size})",
-                badge = "Tap Lock = Protect Cache"
+                kicker = "CACHE PROTECTOR · DEEP SLEEP · FIREWALL",
+                title = "Apps & Auto-Start (${filteredApps.size})",
+                badge = "Lock=Cache · WiFi=Net"
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                listOf("ALL" to "All", "DEEP" to "Deep Sleep", "SLEEP" to "Sleep", "PROTECTED" to "Protected", "BLOAT" to "Bloat/Boot").forEach { (key, label) ->
+                listOf(
+                    "ALL" to "All",
+                    "DEEP" to "Deep",
+                    "SLEEP" to "Sleep",
+                    "PROTECTED" to "Safe",
+                    "BLOAT" to "Bloat",
+                    "BLOCKED" to "NoNet"
+                ).forEach { (key, label) ->
                     FilterChip(
                         selected = appFilter == key,
                         onClick = { appFilter = key },
-                        label = { Text(label, fontSize = 10.sp) },
+                        label = { Text(label, fontSize = 9.sp) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = IonityColors.Cyan.copy(alpha = 0.22f),
+                            selectedContainerColor = IonityColors.Cyan.copy(alpha = 0.24f),
                             selectedLabelColor = IonityColors.Cyan
                         )
                     )
@@ -328,9 +409,10 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
             }
         }
 
-        items(filteredApps.take(45), key = { it.packageName }) { app ->
+        items(filteredApps.take(50), key = { it.packageName }) { app ->
             IonityGlassCard(
                 accentColor = when {
+                    app.isNetworkBlocked -> IonityColors.Bad.copy(alpha = 0.55f)
                     app.isCacheProtected || app.sleepState == AppSleepState.PROTECTED -> IonityColors.Good.copy(alpha = 0.45f)
                     app.isPotentialBloat -> IonityColors.Orange.copy(alpha = 0.45f)
                     else -> IonityColors.Line
@@ -349,11 +431,20 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                         )
                         Text(
                             text = "${app.packageName} · Idle ${app.dormantDays}d" +
-                                (if (app.hasBootAutoStart) " · AUTO-START" else "") +
-                                (if (app.isPotentialBloat) " · BLOAT" else ""),
+                                (if (app.hasBootAutoStart) " · BOOT" else "") +
+                                (if (app.isPotentialBloat) " · BLOAT" else "") +
+                                (if (app.isNetworkBlocked) " · NET BLOCKED" else ""),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    // Per-App Network Firewall Toggle
+                    IconButton(onClick = { vm.toggleAppNetworkBlock(app.packageName) }) {
+                        Icon(
+                            imageVector = if (app.isNetworkBlocked) Icons.Default.WifiOff else Icons.Default.Wifi,
+                            contentDescription = "Block App Network",
+                            tint = if (app.isNetworkBlocked) IonityColors.Bad else IonityColors.Faint
                         )
                     }
                     // Cache Protector Toggle
@@ -375,10 +466,10 @@ fun CleanAndSleepScreen(vm: FasterPhoneViewModel) {
                             label = { Text(state.label, fontSize = 10.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = when (state) {
-                                    AppSleepState.DEEP_SLEEP -> IonityColors.Violet.copy(alpha = 0.30f)
-                                    AppSleepState.SLEEP -> IonityColors.Blue.copy(alpha = 0.30f)
-                                    AppSleepState.PROTECTED -> IonityColors.Good.copy(alpha = 0.28f)
-                                    AppSleepState.ACTIVE -> IonityColors.Cyan.copy(alpha = 0.25f)
+                                    AppSleepState.DEEP_SLEEP -> IonityColors.Violet.copy(alpha = 0.32f)
+                                    AppSleepState.SLEEP -> IonityColors.Blue.copy(alpha = 0.32f)
+                                    AppSleepState.PROTECTED -> IonityColors.Good.copy(alpha = 0.30f)
+                                    AppSleepState.ACTIVE -> IonityColors.Cyan.copy(alpha = 0.28f)
                                 },
                                 selectedLabelColor = IonityColors.Text
                             )

@@ -32,14 +32,11 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Thermostat
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +65,10 @@ import za.co.ionity.fasterphone.engine.MasterBoostOrchestrator
 import za.co.ionity.fasterphone.ui.FasterPhoneViewModel
 import za.co.ionity.fasterphone.ui.theme.IonityColors
 import za.co.ionity.fasterphone.ui.theme.IonityGlassCard
+import za.co.ionity.fasterphone.ui.theme.IonityGradientButton
 import za.co.ionity.fasterphone.ui.theme.IonityPill
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun HomeBoostScreen(
@@ -85,6 +85,7 @@ fun HomeBoostScreen(
     val isBoosting by vm.isBoosting.collectAsState()
     val boostProgress by vm.boostProgress.collectAsState()
     val boostSteps by vm.boostSteps.collectAsState()
+    val lastDelta by vm.lastBoostDelta.collectAsState()
     val statusBanner by vm.statusBanner.collectAsState()
     val tier by vm.executionTier.collectAsState()
     val smartPower by vm.repo.smartPowerSaverEnabled.collectAsState()
@@ -94,41 +95,54 @@ fun HomeBoostScreen(
     val pulseAngle by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(4600, easing = LinearEasing), RepeatMode.Restart),
         label = "pulseAngle"
     )
+
+    val grade = when {
+        score >= 92 -> "A+"
+        score >= 82 -> "A"
+        score >= 70 -> "B"
+        score >= 55 -> "C"
+        else -> "D"
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(IonityColors.Bg),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Brand Top Bar matching www.ionity.co.za
+        // Brand Top Bar matching www.ionity.co.za glass nav
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0x9907080D))
+                    .border(1.dp, IonityColors.LineStrong.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ionity_faster_logo),
                     contentDescription = "Faster Phone by Ionity",
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, IonityColors.Cyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .border(1.dp, IonityColors.Cyan.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "FASTER PHONE",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 18.sp, letterSpacing = 2.sp),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 17.sp, letterSpacing = 2.4.sp),
                         color = IonityColors.Text
                     )
                     Text(
-                        text = "BY IONITY · IONITY.CO.ZA",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        text = "IONITY GLOBAL · WWW.IONITY.CO.ZA",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.4.sp),
                         color = IonityColors.Cyan
                     )
                 }
@@ -139,10 +153,10 @@ fun HomeBoostScreen(
             }
         }
 
-        // Giant Automated One Mainscreen Button (Orbital Speed Core)
+        // Giant Automated One Mainscreen Button (Ionity Orbital Dot-Sphere + Speed Core)
         item {
             IonityGlassCard(
-                accentColor = if (isBoosting) IonityColors.Cyan else IonityColors.LineStrong
+                accentColor = if (isBoosting) IonityColors.Cyan else IonityColors.Blue
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -154,37 +168,50 @@ fun HomeBoostScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "ONE-TAP AUTOMATED ENGINE",
+                            text = "01 · AUTOMATED ONE-TAP CORE",
                             style = MaterialTheme.typography.labelSmall,
                             color = IonityColors.Cyan
                         )
-                        IonityPill(text = tier.label, color = IonityColors.Ice)
+                        IonityPill(text = "GRADE $grade · ${tier.label.substringBefore(" ")}", color = IonityColors.Ice)
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Box(
                         modifier = Modifier
-                            .size(214.dp)
+                            .size(226.dp)
                             .clickable(enabled = !isBoosting) { vm.runOneTapMasterBoost() },
                         contentAlignment = Alignment.Center
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val strokeW = 10.dp.toPx()
-                            val inset = strokeW
+                            val inset = strokeW + 8.dp.toPx()
                             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-                            // Ambient radial glow
+                            // Ambient multi-radial Ionity glow
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        IonityColors.Blue.copy(alpha = 0.32f),
-                                        IonityColors.Cyan.copy(alpha = 0.08f),
+                                        IonityColors.Blue.copy(alpha = 0.38f),
+                                        IonityColors.Cyan.copy(alpha = 0.12f),
                                         Color.Transparent
                                     ),
                                     center = center,
-                                    radius = size.minDimension * 0.52f
+                                    radius = size.minDimension * 0.54f
                                 )
                             )
+                            // Outer orbital dot-nodes (inspired by www.ionity.co.za dot-sphere)
+                            val dotRingRadius = size.minDimension * 0.47f
+                            for (i in 0 until 24) {
+                                val deg = i * 15f + pulseAngle * 0.4f
+                                val rad = Math.toRadians(deg.toDouble())
+                                val dx = center.x + (cos(rad) * dotRingRadius).toFloat()
+                                val dy = center.y + (sin(rad) * dotRingRadius).toFloat()
+                                drawCircle(
+                                    color = if (i % 6 == 0) IonityColors.Orange.copy(alpha = 0.85f) else IonityColors.Cyan.copy(alpha = 0.35f),
+                                    radius = if (i % 6 == 0) 3.dp.toPx() else 1.8.dp.toPx(),
+                                    center = Offset(dx, dy)
+                                )
+                            }
                             // Track arc
                             drawArc(
                                 color = IonityColors.LineStrong.copy(alpha = 0.25f),
@@ -196,7 +223,7 @@ fun HomeBoostScreen(
                                 style = Stroke(width = strokeW, cap = StrokeCap.Round)
                             )
                             // Active Speed Score ring
-                            val sweep = if (isBoosting) (boostProgress * 360f).coerceAtLeast(35f) else (score / 100f) * 360f
+                            val sweep = if (isBoosting) (boostProgress * 360f).coerceAtLeast(40f) else (score / 100f) * 360f
                             drawArc(
                                 brush = Brush.sweepGradient(
                                     colors = listOf(IonityColors.Blue, IonityColors.Cyan, IonityColors.Orange, IonityColors.Blue)
@@ -216,11 +243,8 @@ fun HomeBoostScreen(
                                 .size(164.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            IonityColors.Surface2,
-                                            IonityColors.Bg
-                                        )
+                                    Brush.radialGradient(
+                                        listOf(IonityColors.Surface2, IonityColors.Bg)
                                     )
                                 )
                                 .border(
@@ -239,16 +263,17 @@ fun HomeBoostScreen(
                                 )
                                 Text(
                                     text = if (isBoosting) "${(boostProgress * 100).toInt()}%" else "$score",
-                                    fontSize = 36.sp,
+                                    fontSize = 38.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontFamily = FontFamily.Monospace,
                                     color = IonityColors.Text
                                 )
                                 Text(
-                                    text = if (isBoosting) "BOOSTING..." else "TAP TO BOOST ALL",
+                                    text = if (isBoosting) "OPTIMIZING..." else "BOOST ALL",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 1.4.sp,
                                     color = IonityColors.Cyan
                                 )
                                 Text(
@@ -260,23 +285,54 @@ fun HomeBoostScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
                         text = statusBanner,
                         style = MaterialTheme.typography.bodyMedium,
                         color = IonityColors.Ice
                     )
+
+                    // Measurable Before / After Boost Delta Ribbon
+                    if (lastDelta != null) {
+                        val d = lastDelta!!
+                        val gain = d.scoreAfter - d.scoreBefore
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(IonityColors.Good.copy(alpha = 0.10f))
+                                .border(1.dp, IonityColors.Good.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "LAST BOOST: ${d.scoreBefore}→${d.scoreAfter} (${if (gain >= 0) "+$gain" else "$gain"})",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = IonityColors.Good
+                            )
+                            Text(
+                                text = "${MasterBoostOrchestrator.formatBytes(d.ramReclaimedBytes + d.junkFreedBytes)} · ${d.deepSleptApps} slept",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = IonityColors.Ice
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Live 8-Stage Boost Progress Console (visible once boost starts or finishes)
+        // Live 8-Stage Boost Progress Console
         if (boostSteps.isNotEmpty()) {
             item {
-                IonityGlassCard(accentColor = IonityColors.Cyan.copy(alpha = 0.4f)) {
+                IonityGlassCard(accentColor = IonityColors.Cyan.copy(alpha = 0.55f)) {
                     Text(
-                        text = "AUTOMATED BOOST PIPELINE",
+                        text = "02 · AUTOMATED BOOST PIPELINE",
                         style = MaterialTheme.typography.labelSmall,
                         color = IonityColors.Cyan
                     )
@@ -316,7 +372,7 @@ fun HomeBoostScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${step.stepIndex}. ${step.title}",
+                                    text = "0${step.stepIndex} · ${step.title}",
                                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp),
                                     color = IonityColors.Text
                                 )
@@ -375,7 +431,7 @@ fun HomeBoostScreen(
                     icon = Icons.Default.Speed,
                     label = "LIVE NET & DNS",
                     value = "↓${MasterBoostOrchestrator.formatBytes(network.rxBytesPerSec)}/s",
-                    sub = "DNS: ${shield.activeDns.primaryIp} (${if (network.dnsCloudflareMs > 0) "${network.dnsCloudflareMs}ms" else "—"})",
+                    sub = "${shield.activeDns.primaryIp} · ${shield.dnsCacheHits} cache hits",
                     accent = IonityColors.Cyan
                 )
             }
@@ -383,9 +439,9 @@ fun HomeBoostScreen(
 
         // Quick Action Row: Brand-New Flush + Diagnose & Repair + Fast Switches
         item {
-            IonityGlassCard {
+            IonityGlassCard(accentColor = IonityColors.LineStrong) {
                 Text(
-                    text = "RAPID COMMANDS",
+                    text = "03 · RAPID COMMANDS & WIDGETS",
                     style = MaterialTheme.typography.labelSmall,
                     color = IonityColors.Cyan
                 )
@@ -394,33 +450,20 @@ fun HomeBoostScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(
+                    IonityGradientButton(
+                        text = "BRAND-NEW FLUSH",
                         onClick = { vm.runBrandNewFlush() },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = IonityColors.Blue,
-                            contentColor = IonityColors.Text
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Brand-New Flush", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    OutlinedButton(
+                        modifier = Modifier.weight(1f)
+                    )
+                    IonityGradientButton(
+                        text = "DIAGNOSE & FIX",
                         onClick = {
                             vm.runDiagnosticsAndAutoRepair()
                             onJumpToDoctor()
                         },
                         modifier = Modifier.weight(1f),
-                        border = BorderStroke(1.dp, IonityColors.Cyan.copy(alpha = 0.6f)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.Build, contentDescription = null, tint = IonityColors.Cyan, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Diagnose & Fix", fontSize = 12.sp, color = IonityColors.Cyan, fontWeight = FontWeight.Bold)
-                    }
+                        brush = IonityColors.WarmGradient
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -436,13 +479,13 @@ fun HomeBoostScreen(
                             1.dp,
                             if (smartPower) IonityColors.Good else IonityColors.LineStrong
                         ),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
                         Icon(
                             Icons.Default.AutoAwesome,
                             contentDescription = null,
                             tint = if (smartPower) IonityColors.Good else IonityColors.Muted,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -453,21 +496,19 @@ fun HomeBoostScreen(
                     }
 
                     OutlinedButton(
-                        onClick = {
-                            vm.toggleGameFocusTurbo(!gameTurbo)
-                        },
+                        onClick = { vm.toggleGameFocusTurbo(!gameTurbo) },
                         modifier = Modifier.weight(1f),
                         border = BorderStroke(
                             1.dp,
                             if (gameTurbo) IonityColors.Orange else IonityColors.LineStrong
                         ),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(999.dp)
                     ) {
                         Icon(
                             Icons.Default.Security,
                             contentDescription = null,
                             tint = if (gameTurbo) IonityColors.Orange else IonityColors.Muted,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -486,19 +527,28 @@ fun HomeBoostScreen(
                         onJumpToShield()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, IonityColors.Cyan.copy(alpha = 0.45f)),
-                    shape = RoundedCornerShape(12.dp)
+                    border = BorderStroke(1.dp, IonityColors.Cyan.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(999.dp)
                 ) {
+                    Icon(Icons.Default.Build, contentDescription = null, tint = IonityColors.Cyan, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (shield.isVpnActive) {
-                            "Shield Active · ${shield.blockedQueriesCount} Telemetry Trackers Blocked"
+                            "Shield Active · ${shield.blockedQueriesCount} Trackers Blocked · ${shield.dnsCacheHits} Fast Hits"
                         } else {
                             "Arm DNS (1.1.1.1 / 8.8.8.8) + Telemetry & GNSS Shield"
                         },
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         color = IonityColors.Cyan
                     )
                 }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Tip: Pin the 'Faster Phone · 1-Tap Boost' Home Screen Widget or add 'Ionity Boost' & 'Ionity Shield' Quick Settings tiles.",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp),
+                    color = IonityColors.Faint
+                )
             }
         }
     }
@@ -515,7 +565,7 @@ private fun MetricTile(
 ) {
     IonityGlassCard(
         modifier = modifier,
-        accentColor = accent.copy(alpha = 0.35f)
+        accentColor = accent.copy(alpha = 0.45f)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
@@ -526,7 +576,7 @@ private fun MetricTile(
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
             ),

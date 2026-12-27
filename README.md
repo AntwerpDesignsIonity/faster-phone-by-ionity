@@ -6,17 +6,14 @@ Built by **Ionity Global (Pty) Ltd** (Centurion, South Africa · [www.ionity.co.
 
 ---
 
-## Core Capabilities
+## Core Capabilities (`v1.1.0`)
 
-- **Automated One Mainscreen Button (`BOOST ALL`)**: Orbital live Speed Score (0–100) core that runs the full 8-stage automated pipeline (DNS flush → Telemetry shield → RAM & process trim → Dormant Deep Sleep / Sleep → Cache & leftover purge → Storage TRIM → Zero-Throttle Power → Brand-New Flush) with real-time stage telemetry.
-- **Google & Cloudflare DNS Optimizer + Flush DNS**: One-tap routing via local on-device `VpnService` to **Cloudflare `1.1.1.1` / `1.0.0.1`**, **Cloudflare Malware Shield `1.1.1.2`**, **Google Public DNS `8.8.8.8` / `8.8.4.4`**, or **Ionity Dual-Stack (`1.1.1.1` + `8.8.8.8`)**, with real-time DNS RTT latency benchmarking and Private DNS (DoT) shortcut.
-- **Telemetry & Tracker Blocker**: Local RFC 1035 IPv4/UDP DNS sinkhole (`NXDOMAIN`) with 6 toggleable categories (Google/Android, OEM Bloat, Ads/Analytics, Social Trackers, Crash/Metrics, GNSS Assist), a **Block All Telemetry** switch, custom domain blocklist, and live blocked-domain feed.
-- **Total Network & GNSS Radio Shield**: One-switch `0.0.0.0/0` & `::/0` local VPN network blackout + GNSS/A-GPS (`SUPL`/`XTRA`) blocking + 1-tap hardware GPS/Location and Airplane Mode lockdown controls.
+- **Automated One Mainscreen Button (`BOOST ALL`) + Home Widget & Quick Settings Tiles**: Orbital live Speed Score (0–100) core with Grade (`A+`–`D`) and Before/After Delta telemetry bar, backed by a real **Android Home Screen 1-Tap Boost Widget** (`IonityBoostWidgetProvider`) and **Quick Settings Notification-Shade Tiles** (`Ionity Boost` & `Ionity Shield`, Android 7–16 compliant).
+- **Authentic `www.ionity.co.za` Obsidian Glass HUD**: Ambient multi-radial blue/cyan/violet glows, blueprint coordinate grid, concentric orbital rings, specular top-edge glass cards, numbered Ionity section kickers (`01 ·`–`04 ·`), and neon gradient pill buttons.
+- **Google & Cloudflare DNS Optimizer + On-Device DNS Response Cache + Flush DNS**: Local `VpnService` routing to **Cloudflare `1.1.1.1` / `1.0.0.1`**, **Cloudflare Malware Shield `1.1.1.2`**, **Google `8.8.8.8` / `8.8.4.4`**, or **Ionity Dual-Stack**, accelerated by an in-memory TTL DNS cache (`DnsResponseCache`) with instant Flush DNS clearing and live RTT ping.
+- **Telemetry Blocker + Per-App Firewall + Total Network & GNSS Shield**: Local RFC 1035 IPv4/UDP DNS `NXDOMAIN` sinkhole (6 categories + Block All + custom domains), per-app network block toggle, `0.0.0.0/0` & `::/0` Total Blackout mode, and GNSS/SUPL/XTRA blocking + hardware GPS/Airplane shortcuts.
 - **Real-Time Network Stats**: Live per-second download/upload speeds (`TrafficStats`), animated RX/TX sparkline canvas, Wi-Fi vs. Cellular totals, link bandwidth, DNS latency comparison, and top 7-day per-app usage (`NetworkStatsManager`).
-- **RAM Cleaner, Unneeded Process Stopper & Dormant Deep Sleep**: Inspects `/proc/meminfo`, ZRAM/Swap, and `UsageStatsManager` dormancy; categorizes apps into **Active / Sleep / Deep Sleep / Protected**; cleanly bridges Android 6–13 (`killBackgroundProcesses`) and Android 14–16 (Accessibility Auto-Engine + Privileged `am force-stop` / `am set-standby-bucket`).
-- **Cache Protector (Whitelist)**: Lock icon per app ensures critical offline caches (Maps, Music, Banking, Messaging) are never wiped by Boost, TRIM, or Residual cleanup.
-- **SHA-256 Duplicate File Remover**: Zero-false-positive 2-pass scanner (exact byte size → full SHA-256 hash) that safely deletes duplicate copies while always preserving the original.
-- **Residual / Leftover App File Cleaner & Storage TRIM**: Finds orphaned uninstalled app folders, leftover `.apk`/`.apks`/`.xapk` installers, `.tmp`/`.log`/`.bak` junk, and empty directories, plus `sm fstrim` / storage compaction.
+- **RAM Cleaner, Unneeded Process Stopper, Dormant Deep Sleep & Interactive File Cleaners**: Inspects `/proc/meminfo`, ZRAM/Swap, and `UsageStatsManager` dormancy; categorizes apps into **Active / Sleep / Deep Sleep / Protected**; locks **Cache Protector** whitelists; and provides per-item & bulk cleanup for **SHA-256 Duplicates**, **Uninstalled App Leftovers**, **Large Files (>25 MB)**, and **Storage TRIM**.
 - **Zero-Throttle Smart Power Saving**: Cuts background sync and radio wakeups without downclocking foreground CPU/GPU performance.
 - **Flush All Things Brand New**: Safe deep refresh (DNS, temp/junk, unprotected caches, clipboard, background processes, TRIM) with zero personal data loss.
 - **System Doctor & Auto-Repair**: Live health audit across RAM, Storage, Thermals, DNS/Shield, Dormant apps, and Junk with one-tap auto-repair.

@@ -209,5 +209,18 @@ data class ShieldLiveState(
     val isGnssShieldEnabled: Boolean = false,
     val blockedQueriesCount: Long = 0L,
     val allowedQueriesCount: Long = 0L,
+    val dnsCacheHits: Long = 0L,
+    val dnsCacheEntries: Int = 0,
+    val blockedAppsCount: Int = 0,
     val recentBlockedDomains: List<String> = emptyList()
+)
+
+data class BoostDeltaSummary(
+    val scoreBefore: Int,
+    val scoreAfter: Int,
+    val ramReclaimedBytes: Long,
+    val junkFreedBytes: Long,
+    val deepSleptApps: Int,
+    val dnsFlushedEntries: Int,
+    val timestampMillis: Long
 )

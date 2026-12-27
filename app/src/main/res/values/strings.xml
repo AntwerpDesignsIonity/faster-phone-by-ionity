@@ -2,4 +2,5 @@
     <string name="app_name">Faster Phone by Ionity</string>
     <string name="accessibility_service_label">Ionity Auto-Hibernate &amp; Cache Engine</string>
     <string name="accessibility_service_description">Optional helper that automates Clear Cache and Force Stop in Android Settings for non-protected apps on Android 6–16 without root. Protected apps and protected caches are always skipped.</string>
+    <string name="widget_description">One-tap Ionity Boost &amp; live RAM/DNS HUD widget for your home screen.</string>
 </resources>

@@ -25,6 +25,7 @@ import za.co.ionity.fasterphone.data.DnsPreset
 import za.co.ionity.fasterphone.data.PreferencesRepository
 import za.co.ionity.fasterphone.data.ShieldLiveState
 import za.co.ionity.fasterphone.engine.DnsAndTelemetryEngine
+import za.co.ionity.fasterphone.engine.DnsResponseCache
 import za.co.ionity.fasterphone.ui.MainActivity
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -57,7 +58,12 @@ class IonityShieldVpnService : VpnService() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            ACTION_FLUSH_RELOAD, ACTION_START, null -> {
+            ACTION_FLUSH_RELOAD -> {
+                DnsResponseCache.flushAll()
+                startForegroundShield()
+                setupOrReloadTunnel()
+            }
+            ACTION_START, null -> {
                 startForegroundShield()
                 setupOrReloadTunnel()
             }
@@ -78,7 +84,7 @@ class IonityShieldVpnService : VpnService() {
         val text = if (blackout) {
             "All non-exempt network & GNSS assist traffic blocked locally."
         } else {
-            "Fast DNS (${dns.primaryIp}) & telemetry blocker active · 100% on-device"
+            "Fast DNS (${dns.primaryIp}) + cache + telemetry blocker active · 100% on-device"
         }
 
         val launchIntent = PendingIntent.getActivity(
@@ -143,13 +149,16 @@ class IonityShieldVpnService : VpnService() {
                 builder.addAddress("fd86:10::2", 128)
                 builder.addRoute("::", 0)
             }
-        } else {
-            // Route virtual DNS address into TUN so we intercept & filter every DNS lookup with zero throughput penalty
-            builder.addRoute(TUN_DNS_IP, 32)
-            // Also route per-app blocked packages if any user explicitly blocked specific apps
-            if (blockedApps.isEmpty()) {
-                runCatching { builder.addDisallowedApplication(packageName) }
+        } else if (blockedApps.isNotEmpty()) {
+            // Per-app firewall mode: blackhole blocked apps + intercept DNS for them
+            builder.addRoute("0.0.0.0", 0)
+            blockedApps.forEach { pkg ->
+                runCatching { builder.addAllowedApplication(pkg) }
             }
+        } else {
+            // Zero-overhead DNS-only route: intercepts DNS packets while keeping full native throughput
+            builder.addRoute(TUN_DNS_IP, 32)
+            runCatching { builder.addDisallowedApplication(packageName) }
         }
 
         val tun = runCatching { builder.establish() }.getOrNull()
@@ -166,7 +175,8 @@ class IonityShieldVpnService : VpnService() {
             runPacketLoop(
                 tun = tun,
                 dnsPreset = dnsPreset,
-                blackoutMode = blackoutMode,
+                blackoutMode = blackoutMode || blockedApps.isNotEmpty(),
+                dropAllNonDns = blackoutMode || blockedApps.isNotEmpty(),
                 blocklist = activeBlocklist,
                 repo = repo
             )
@@ -177,6 +187,7 @@ class IonityShieldVpnService : VpnService() {
         tun: ParcelFileDescriptor,
         dnsPreset: DnsPreset,
         blackoutMode: Boolean,
+        dropAllNonDns: Boolean,
         blocklist: Set<String>,
         repo: PreferencesRepository
     ) {
@@ -191,8 +202,7 @@ class IonityShieldVpnService : VpnService() {
                 continue
             }
 
-            if (blackoutMode) {
-                // Drop every packet in Total Blackout mode
+            if (blackoutMode && repo.networkBlackoutEnabled.value) {
                 blockedCounter.incrementAndGet()
                 updateLiveState(isActive = true, repo = repo)
                 continue
@@ -200,14 +210,23 @@ class IonityShieldVpnService : VpnService() {
 
             // Parse IPv4 UDP DNS query (IP version 4, protocol 17 = UDP, dst port 53)
             val version = (packetBuf[0].toInt() ushr 4) and 0x0F
-            if (version != 4 || length < 28) continue
+            if (version != 4 || length < 28) {
+                if (dropAllNonDns) blockedCounter.incrementAndGet()
+                continue
+            }
             val ihl = (packetBuf[0].toInt() and 0x0F) * 4
             if (length < ihl + 8) continue
             val protocol = packetBuf[9].toInt() and 0xFF
-            if (protocol != 17) continue // UDP only
+            if (protocol != 17) {
+                if (dropAllNonDns) blockedCounter.incrementAndGet()
+                continue
+            }
 
             val dstPort = ((packetBuf[ihl + 2].toInt() and 0xFF) shl 8) or (packetBuf[ihl + 3].toInt() and 0xFF)
-            if (dstPort != 53) continue
+            if (dstPort != 53) {
+                if (dropAllNonDns) blockedCounter.incrementAndGet()
+                continue
+            }
 
             val udpPayloadOffset = ihl + 8
             val dnsLen = length - udpPayloadOffset
@@ -216,7 +235,10 @@ class IonityShieldVpnService : VpnService() {
             val dnsQuery = packetBuf.copyOfRange(udpPayloadOffset, length)
             val domain = DnsAndTelemetryEngine.extractDnsQueryDomain(dnsQuery).orEmpty()
 
-            val dnsResponse: ByteArray? = if (domain.isNotEmpty() && DnsAndTelemetryEngine.isDomainBlocked(domain, blocklist)) {
+            val dnsResponse: ByteArray? = if (dropAllNonDns && repo.networkBlockedPackages.value.isNotEmpty()) {
+                blockedCounter.incrementAndGet()
+                DnsAndTelemetryEngine.buildNxDomainResponse(dnsQuery)
+            } else if (domain.isNotEmpty() && DnsAndTelemetryEngine.isDomainBlocked(domain, blocklist)) {
                 blockedCounter.incrementAndGet()
                 synchronized(recentBlocked) {
                     if (recentBlocked.size >= 16) recentBlocked.removeFirst()
@@ -225,7 +247,14 @@ class IonityShieldVpnService : VpnService() {
                 DnsAndTelemetryEngine.buildNxDomainResponse(dnsQuery)
             } else {
                 allowedCounter.incrementAndGet()
-                forwardDnsUpstream(dnsQuery, dnsPreset)
+                val qType = DnsResponseCache.extractDnsQueryType(dnsQuery)
+                val cacheKey = DnsResponseCache.buildKey(domain, qType)
+                val cached = if (domain.isNotEmpty()) {
+                    DnsResponseCache.lookup(cacheKey, dnsQuery[0], dnsQuery[1])
+                } else null
+                cached ?: forwardDnsUpstream(dnsQuery, dnsPreset)?.also { fresh ->
+                    if (domain.isNotEmpty()) DnsResponseCache.put(cacheKey, fresh)
+                }
             }
 
             if (dnsResponse != null) {
@@ -265,18 +294,16 @@ class IonityShieldVpnService : VpnService() {
         val totalLen = 20 + 8 + payload.size
         val out = ByteArray(totalLen)
 
-        // IPv4 Header (20 bytes)
-        out[0] = 0x45.toByte() // Version 4, IHL 5
+        out[0] = 0x45.toByte()
         out[1] = 0
         out[2] = ((totalLen ushr 8) and 0xFF).toByte()
         out[3] = (totalLen and 0xFF).toByte()
         out[4] = requestPacket[4]
         out[5] = requestPacket[5]
-        out[6] = 0x40.toByte() // Don't Fragment
+        out[6] = 0x40.toByte()
         out[7] = 0
-        out[8] = 64 // TTL
-        out[9] = 17 // UDP
-        // Swap src (12..15) and dst (16..19)
+        out[8] = 64
+        out[9] = 17
         System.arraycopy(requestPacket, 16, out, 12, 4)
         System.arraycopy(requestPacket, 12, out, 16, 4)
 
@@ -284,7 +311,6 @@ class IonityShieldVpnService : VpnService() {
         out[10] = ((ipChecksum ushr 8) and 0xFF).toByte()
         out[11] = (ipChecksum and 0xFF).toByte()
 
-        // UDP Header (8 bytes) - swap src & dst ports
         val udpLen = 8 + payload.size
         out[20] = requestPacket[ihl + 2]
         out[21] = requestPacket[ihl + 3]
@@ -292,7 +318,7 @@ class IonityShieldVpnService : VpnService() {
         out[23] = requestPacket[ihl + 1]
         out[24] = ((udpLen ushr 8) and 0xFF).toByte()
         out[25] = (udpLen and 0xFF).toByte()
-        out[26] = 0 // UDP checksum optional in IPv4
+        out[26] = 0
         out[27] = 0
 
         System.arraycopy(payload, 0, out, 28, payload.size)
@@ -327,6 +353,7 @@ class IonityShieldVpnService : VpnService() {
 
     private fun updateLiveState(isActive: Boolean, repo: PreferencesRepository) {
         val recent = synchronized(recentBlocked) { recentBlocked.toList().reversed() }
+        val (entries, hits, _) = DnsResponseCache.stats()
         _liveState.value = ShieldLiveState(
             isVpnActive = isActive,
             activeDns = repo.selectedDns.value,
@@ -335,6 +362,9 @@ class IonityShieldVpnService : VpnService() {
             isGnssShieldEnabled = repo.gnssShieldEnabled.value,
             blockedQueriesCount = blockedCounter.get(),
             allowedQueriesCount = allowedCounter.get(),
+            dnsCacheHits = hits,
+            dnsCacheEntries = entries,
+            blockedAppsCount = repo.networkBlockedPackages.value.size,
             recentBlockedDomains = recent
         )
     }

@@ -2,6 +2,7 @@ package za.co.ionity.fasterphone.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -28,26 +30,48 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import za.co.ionity.fasterphone.ui.screens.CleanAndSleepScreen
 import za.co.ionity.fasterphone.ui.screens.DiagnosticsAndExtrasScreen
 import za.co.ionity.fasterphone.ui.screens.HomeBoostScreen
 import za.co.ionity.fasterphone.ui.screens.NetworkAndShieldScreen
+import za.co.ionity.fasterphone.ui.theme.IonityBackdrop
 import za.co.ionity.fasterphone.ui.theme.IonityColors
 import za.co.ionity.fasterphone.ui.theme.IonityTheme
+import za.co.ionity.fasterphone.widget.IonityBoostWidgetProvider
 
 class MainActivity : ComponentActivity() {
+
+    private var autoBoostTriggerNonce = mutableStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingIntent(intent)
         setContent {
             IonityTheme {
-                FasterPhoneRoot()
+                FasterPhoneRoot(autoBoostNonce = autoBoostTriggerNonce.value)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(IonityBoostWidgetProvider.EXTRA_AUTO_BOOST, false) == true) {
+            intent.removeExtra(IonityBoostWidgetProvider.EXTRA_AUTO_BOOST)
+            autoBoostTriggerNonce.value += 1
         }
     }
 }
@@ -55,7 +79,10 @@ class MainActivity : ComponentActivity() {
 private data class NavTab(val label: String, val icon: ImageVector)
 
 @Composable
-private fun FasterPhoneRoot(vm: FasterPhoneViewModel = viewModel()) {
+private fun FasterPhoneRoot(
+    autoBoostNonce: Int,
+    vm: FasterPhoneViewModel = viewModel()
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
     val pendingVpn by vm.pendingVpnPermissionEvent.collectAsState()
@@ -75,6 +102,13 @@ private fun FasterPhoneRoot(vm: FasterPhoneViewModel = viewModel()) {
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(autoBoostNonce) {
+        if (autoBoostNonce > 0) {
+            selectedTab = 0
+            vm.runOneTapMasterBoost()
         }
     }
 
@@ -99,45 +133,48 @@ private fun FasterPhoneRoot(vm: FasterPhoneViewModel = viewModel()) {
         )
     }
 
-    Scaffold(
-        containerColor = IonityColors.Bg,
-        bottomBar = {
-            NavigationBar(
-                containerColor = IonityColors.Surface,
-                contentColor = IonityColors.Text
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = IonityColors.Cyan,
-                            selectedTextColor = IonityColors.Cyan,
-                            unselectedIconColor = IonityColors.Faint,
-                            unselectedTextColor = IonityColors.Faint,
-                            indicatorColor = IonityColors.Blue.copy(alpha = 0.24f)
+    IonityBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                NavigationBar(
+                    containerColor = Color(0xEB0A0B12),
+                    contentColor = IonityColors.Text,
+                    modifier = Modifier.border(0.5.dp, IonityColors.LineStrong.copy(alpha = 0.35f))
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        NavigationBarItem(
+                            selected = selectedTab == index,
+                            onClick = { selectedTab = index },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label, fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = IonityColors.Cyan,
+                                selectedTextColor = IonityColors.Cyan,
+                                unselectedIconColor = IonityColors.Faint,
+                                unselectedTextColor = IonityColors.Faint,
+                                indicatorColor = IonityColors.Blue.copy(alpha = 0.28f)
+                            )
                         )
-                    )
+                    }
                 }
             }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .background(IonityColors.Bg)
-                .padding(innerPadding)
-        ) {
-            when (selectedTab) {
-                0 -> HomeBoostScreen(
-                    vm = vm,
-                    onJumpToShield = { selectedTab = 2 },
-                    onJumpToDoctor = { selectedTab = 3 }
-                )
-                1 -> CleanAndSleepScreen(vm = vm)
-                2 -> NetworkAndShieldScreen(vm = vm)
-                3 -> DiagnosticsAndExtrasScreen(vm = vm)
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .background(Color.Transparent)
+                    .padding(innerPadding)
+            ) {
+                when (selectedTab) {
+                    0 -> HomeBoostScreen(
+                        vm = vm,
+                        onJumpToShield = { selectedTab = 2 },
+                        onJumpToDoctor = { selectedTab = 3 }
+                    )
+                    1 -> CleanAndSleepScreen(vm = vm)
+                    2 -> NetworkAndShieldScreen(vm = vm)
+                    3 -> DiagnosticsAndExtrasScreen(vm = vm)
+                }
             }
         }
     }
